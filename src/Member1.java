@@ -40,9 +40,13 @@ import java.util.Map;
  */
 public class Member1 implements Application {
 
-    private Field selected;
+    private Field selectedStation;
+    private Field selectedPlatform;
 
-    public Member1() {selected = null;}
+    public Member1() {
+        selectedStation = null;
+        selectedPlatform = null;
+    }
 
     @Override
     public void menu() {
@@ -52,8 +56,102 @@ public class Member1 implements Application {
             switch (Utils.displayMenu(prompt, options)) {
                 case "Manage Stations" -> stationMenu();
                 case "Manage Platforms" -> platformMenu();
+                case "Generate Report" -> generateReport();
                 default -> {return;}
             }
+        }
+    }
+
+    private void generateReport() {
+        List<Filter> mandatory = List.of(
+                new Filter("c.arrat", "Start Date", "DATE", ">=", false),
+                new Filter("c.arrat", "End Date", "DATE", "<", false)
+        );
+
+        List<Filter> optional = List.of(
+                new Filter("s.stncode", "Station Code", "VARCHAR(8)", "=", false),
+                new Filter("p.directn", "Direction", "VARCHAR(10)",
+                        new String[]{"Northbound", "Southbound"}, "=", false),
+                new Filter("arrivalcount", "Minimum Arrival Count", "INT UNSIGNED", ">=", true)
+        );
+
+        try (Connection c = Utils.getSqlConnection()) {
+            List<Filter> filters = Utils.configureFilters(c, mandatory, optional);
+            if (filters == null) return;
+
+            Filter startDate = mandatory.get(0);
+            Filter endDate = mandatory.get(1);
+            Filter station = optional.get(0);
+            Filter direction = optional.get(1);
+            Filter minimum = optional.get(2);
+
+            if (station.getValue() != null) {
+                Field stationRef = new Field("stncode", "Station Code", "VARCHAR(8)");
+                stationRef.setValue(station.getValue());
+                if (!Utils.doesRecordExist(c, "station", stationRef)) {
+                    Utils.displayInputError("NO_RECORD");
+                    return;
+                }
+            }
+
+            // A blank minimum means zero so inactive stations are retained.
+            if (minimum.getValue() == null) minimum.setValue(0);
+
+            java.sql.Date inclusiveEnd = (java.sql.Date) endDate.getValue();
+            java.sql.Date inclusiveStart = (java.sql.Date) startDate.getValue();
+            if (inclusiveStart.after(inclusiveEnd)) {
+                Utils.displayError("Start Date cannot be after End Date.");
+                return;
+            }
+            Field exclusiveEnd = new Field("enddate", "Exclusive End Date", "DATE");
+            exclusiveEnd.setValue(java.sql.Date.valueOf(inclusiveEnd.toLocalDate().plusDays(1)));
+
+            StringBuilder sql = new StringBuilder(
+                    "SELECT s.stncode, s.stnname, " +
+                    "COUNT(c.callno) AS arrivalcount, " +
+                    "COUNT(DISTINCT c.trainno) AS distincttrains, " +
+                    "COUNT(DISTINCT c.platno) AS distinctplatforms " +
+                    "FROM station s " +
+                    "LEFT JOIN `platform` p ON s.stncode = p.stncode ");
+
+            if (direction.getValue() != null) sql.append("AND p.directn = ? ");
+
+            sql.append("LEFT JOIN traincall c ON p.platno = c.platno ")
+                    .append("AND c.arrat >= ? AND c.arrat < ? ");
+
+            if (station.getValue() != null) sql.append("WHERE s.stncode = ? ");
+
+            sql.append("GROUP BY s.stncode, s.stnname ")
+                    .append("HAVING COUNT(c.callno) >= ? ")
+                    .append("ORDER BY arrivalcount DESC, s.stncode ASC;");
+
+            List<Field> parameters = new ArrayList<>();
+            if (direction.getValue() != null) parameters.add(direction);
+            parameters.add(startDate);
+            parameters.add(exclusiveEnd);
+            if (station.getValue() != null) parameters.add(station);
+            parameters.add(minimum);
+
+            try (PreparedStatement ps = Utils.prepareStatement(c, sql.toString(), parameters.toArray(new Field[0]));
+                 ResultSet rs = ps.executeQuery()) {
+
+                System.out.println("\n==============================================");
+                System.out.println("REPORT 1: Train Arrivals by Station - Member 1");
+                System.out.println("Dates (inclusive): " + startDate.getValue() + " to " + inclusiveEnd);
+                System.out.println("Date basis: Train arrival timestamp (ARRAT)");
+                System.out.println("Station: " + (station.getValue() == null ? "All" : station.getValue()));
+                System.out.println("Direction: " + (direction.getValue() == null ? "All" : direction.getValue()));
+                System.out.println("Minimum Arrival Count: " + minimum.getValue());
+                System.out.println("==============================================");
+
+                if (!rs.isBeforeFirst()) {
+                    System.out.println("No records found for the selected criteria.");
+                } else {
+                    Utils.displaySqlResult(rs);
+                }
+            }
+        } catch (SQLException e) {
+            Utils.displayDatabaseError(null, e);
         }
     }
 
@@ -62,17 +160,17 @@ public class Member1 implements Application {
             String prompt = "Which operation do you wish to do:";
             List<String> menu = new ArrayList<>(List.of(
                     "Create Platform", "Search Platform",
-                    String.format("Edit %s", selected != null ? selected.getValue() : "Platform"),
-                    String.format("Delete %s", selected != null ? selected.getValue() : "Platform")
+                    String.format("Edit %s", selectedPlatform != null ? selectedPlatform.getValue() : "Platform"),
+                    String.format("Delete %s", selectedPlatform != null ? selectedPlatform.getValue() : "Platform")
             ));
-            if (selected != null) menu.add("Reset Selection");
+            if (selectedPlatform != null) menu.add("Reset Selection");
             menu.add("Return");
             String choice = Utils.displayMenu(prompt, menu.toArray(new String[0]));
             if (choice.contains("Create")) createPlatform();
             else if (choice.contains("Search")) searchPlatform();
             else if (choice.contains("Edit")) updatePlatform();
             else if (choice.contains("Delete")) deletePlatform();
-            else if (choice.contains("Reset Selection")) selected = null;
+            else if (choice.contains("Reset Selection")) selectedPlatform = null;
             else return;
         }
     }
@@ -85,12 +183,12 @@ public class Member1 implements Application {
             c.setAutoCommit(false);
 
             while (true) {
-                if (selected == null) {
+                if (selectedPlatform == null) {
                     Object choice = Utils.getInput(prompt, ref.getType());
                     if (choice == null) return;
                     ref.setValue(choice);
                 } else {
-                    ref.setValue(selected.getValue());
+                    ref.setValue(selectedPlatform.getValue());
                 }
 
                 if (!Utils.doesRecordExist(c, "platform", ref)) {
@@ -106,13 +204,15 @@ public class Member1 implements Application {
 
                 int stationActive = 0;
 
-                try (PreparedStatement ps = Utils.prepareStatement(c, sql, new Field[]{ref})) {
-                    ResultSet rs = ps.executeQuery();
+                String activeSql = "SELECT s.active FROM station s " +
+                        "JOIN `platform` p ON p.stncode = s.stncode WHERE p.platno = ?";
+                try (PreparedStatement ps = Utils.prepareStatement(c, activeSql, new Field[]{ref});
+                     ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) stationActive = rs.getInt("active");
+                }
 
-                    if (rs.next()) {
-                        stationActive = rs.getInt("stationactive");
-                        Utils.displaySqlResult(rs);
-                    }
+                try (PreparedStatement ps = Utils.prepareStatement(c, sql, new Field[]{ref})) {
+                    Utils.displaySqlResult(ps.executeQuery());
                 }
 
                 // Confirm if the user wants to delete the record
@@ -140,7 +240,7 @@ public class Member1 implements Application {
 
                 if (main) {
                     c.commit();
-                    selected = null;
+                    selectedPlatform = null;
 
                     Utils.displaySuccess(
                             String.format("%s has been successfully deleted!", ref.getValue())
@@ -176,7 +276,7 @@ public class Member1 implements Application {
             // Get the platform record to be updated
             Field ref = fields.get("Platform Reference");
 
-            if (selected == null) {
+            if (selectedPlatform == null) {
                 while (true) {
                     Utils.updateValue(ref);
 
@@ -187,7 +287,7 @@ public class Member1 implements Application {
                     Utils.displayInputError("NO_RECORD");
                 }
             } else {
-                ref.setValue(selected.getValue());
+                ref.setValue(selectedPlatform.getValue());
             }
 
             // Retrieve and store the original values
@@ -230,7 +330,7 @@ public class Member1 implements Application {
 
                     default -> {
                         String key = choice.substring(0, choice.indexOf("->")).trim();
-                        handlePlatformInput(c, fields.get(key));
+                        handlePlatformInput(c, fields.get(key), fields.get("Station Code"), ref);
                     }
                 }
             }
@@ -285,6 +385,11 @@ public class Member1 implements Application {
     }
 
     private void searchPlatform() {
+    if (selectedStation == null) {
+        Utils.displayError("Please search for and select a station first.");
+        return;
+    }
+
     String sql = "SELECT ROW_NUMBER() OVER (ORDER BY p.platno ASC) AS row_num, " +
             "p.platno, p.stncode, s.stnname, p.platname, p.directn, " +
             "p.capacity, IF(p.active = 1, 'Active', 'Inactive') AS active " +
@@ -295,7 +400,6 @@ public class Member1 implements Application {
 
     List<Filter> filters = List.of(
             new Filter("p.platno", "Platform Reference", "VARCHAR(12)", "LIKE", false),
-            new Filter("p.stncode", "Station Code", "VARCHAR(8)", "=", false),
             new Filter("s.stnname", "Station Name", "VARCHAR(100)", "LIKE", false),
             new Filter("p.platname", "Platform Name", "VARCHAR(50)", "LIKE", false),
             new Filter("p.directn", "Direction", "VARCHAR(10)", new String[]{"Northbound", "Southbound"}, "=", false),
@@ -303,12 +407,14 @@ public class Member1 implements Application {
     );
 
     try (Connection c = Utils.getSqlConnection()) {
-        ResultSet res = Utils.sqlSearch(c, sql, null, tail, null, filters);
+        Filter stationFilter = new Filter("p.stncode", "Selected Station", "VARCHAR(8)",
+                new String[]{selectedStation.getValue().toString()}, "=", false);
+        ResultSet res = Utils.sqlSearch(c, sql, null, tail, List.of(stationFilter), filters);
 
         Field identifier = new Field("p.platno", "Platform Reference", "VARCHAR(12)");
         Utils.retrieveRecordMenu(res, identifier);
 
-        selected = identifier.getValue() == null ? null : identifier;
+        selectedPlatform = identifier.getValue() == null ? null : identifier;
 
     } catch (SQLException e) {
         Utils.displayDatabaseError(null, e);
@@ -334,19 +440,23 @@ public class Member1 implements Application {
                     case "Reset" -> {for (Field f : fields) f.setValue(null);}
                     case "Confirm" -> {
                         if (!Utils.checkAllFields(fields)) continue;
+                        if (doesPlatformNameExist(c, fields.get(1), fields.get(2), fields.get(0))) {
+                            Utils.displayInputError("IDENTIFIER");
+                            continue;
+                        }
                         getNorthOrSouth(c, fields, fields.get(1));
                         return;
                     }
                     default -> {
                         String key = choice.substring(0, choice.indexOf("->")).trim();
-                        handlePlatformInput(c, Field.searchByLabel(key, fields));
+                        handlePlatformInput(c, Field.searchByLabel(key, fields), fields.get(1), fields.get(0));
                     }
                 }
             }
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
 
-    private void handlePlatformInput(Connection c, Field field) {
+    private void handlePlatformInput(Connection c, Field field, Field stationCode, Field platformRef) {
         switch (field.getName()) {
             case "platno" -> {
                 while (true) {
@@ -365,20 +475,22 @@ public class Member1 implements Application {
                         continue;
                     }
                     if (Utils.doesSouthAndNorthExist(c, field) != 1) break;
-                    else Utils.displayError("Both Southbound and Northbound platform already exists for this station"); 
+                    else Utils.displayError("Both Southbound and Northbound platforms already exist for this station");
                 }
             }
             case "platname" -> {
                 while (true) {
                     Utils.updateValue(field);
                     if (field.getValue() == null) return;
-                    if (!Utils.doesRecordExist(c, "platform", field)) break;
+                    if (stationCode.getValue() == null) return;
+                    if (!doesPlatformNameExist(c, stationCode, field, platformRef)) break;
                     Utils.displayInputError("IDENTIFIER");
                 }
             }
             case "active" -> {
                 while (true) {
                     Utils.updateValue(field);
+                    if (field.getValue() == null) return;
                     if (field.getValue().equals(1) || field.getValue().equals(0)) break;
                     Utils.displayInputError("1_0_ONLY");
                 }
@@ -386,11 +498,31 @@ public class Member1 implements Application {
             case "capacity" -> {
                 while (true) {
                     Utils.updateValue(field);
-                    if (!field.getValue().equals(0)) break;
-                    Utils.displayInputError("Postive numbers only");
+                    if (field.getValue() == null) return;
+                    if (((Number) field.getValue()).longValue() > 0) break;
+                    Utils.displayInputError("SIGNED");
                 }
             }
-        }    
+        }
+    }
+
+    private boolean doesPlatformNameExist(Connection c, Field stationCode, Field platformName, Field platformRef) {
+        String sql = "SELECT 1 FROM `platform` WHERE stncode = ? AND platname = ";
+        sql += "?";
+        if (platformRef != null && platformRef.getValue() != null) sql += " AND platno <> ?";
+        sql += " LIMIT 1";
+
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setObject(1, stationCode.getValue());
+            ps.setObject(2, platformName.getValue());
+            if (platformRef != null && platformRef.getValue() != null) {
+                ps.setObject(3, platformRef.getValue());
+            }
+            return ps.executeQuery().next();
+        } catch (SQLException e) {
+            Utils.displayDatabaseError(null, e);
+            return true;
+        }
     }
 
     public void getNorthOrSouth(Connection c, ArrayList<Field> fields, Field ref) {
@@ -460,7 +592,10 @@ public class Member1 implements Application {
                 Utils.displaySuccess(String.format("%s has been successfully created!", Field.searchByName("stncode", fields).getValue()));
             }
             else c.rollback();
-        } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
+        } catch (SQLException e) {
+            try { c.rollback(); } catch (SQLException rollbackError) { rollbackError.printStackTrace(); }
+            Utils.displayDatabaseError(null, e);
+        }
     }
 
     private void stationMenu() {
@@ -468,17 +603,20 @@ public class Member1 implements Application {
             String prompt = "Which operation do you wish to do:";
             List<String> menu = new ArrayList<>(List.of(
                     "Create Station", "Search Station",
-                    String.format("Edit %s", selected != null ? selected.getValue() : "Station"),
-                    String.format("Delete %s", selected != null ? selected.getValue() : "Station")
+                    String.format("Edit %s", selectedStation != null ? selectedStation.getValue() : "Station"),
+                    String.format("Delete %s", selectedStation != null ? selectedStation.getValue() : "Station")
             ));
-            if (selected != null) menu.add("Reset Selection");
+            if (selectedStation != null) menu.add("Reset Selection");
             menu.add("Return");
             String choice = Utils.displayMenu(prompt, menu.toArray(new String[0]));
             if (choice.contains("Create")) createStation();
             else if (choice.contains("Search")) searchStation();
             else if (choice.contains("Edit")) updateStation();
             else if (choice.contains("Delete")) deleteStation();
-            else if (choice.contains("Reset Selection")) selected = null;
+            else if (choice.contains("Reset Selection")) {
+                selectedStation = null;
+                selectedPlatform = null;
+            }
             else return;
         }
     }
@@ -506,14 +644,14 @@ public class Member1 implements Application {
                     }
                     default -> {
                         String key = choice.substring(0, choice.indexOf("->")).trim();
-                        handleStationInput(c, Field.searchByLabel(key, fields));
+                        handleStationInput(c, Field.searchByLabel(key, fields), null);
                     }
                 }
             }
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
 
-    private void handleStationInput(Connection c, Field field) {
+    private void handleStationInput(Connection c, Field field, Field stationRef) {
         switch (field.getName()) {
             case "stncode" -> {
                 while (true) {
@@ -534,8 +672,16 @@ public class Member1 implements Application {
             case "active" -> {
                 while (true) {
                     Utils.updateValue(field);
-                    if (field.getValue().equals(1) || field.getValue().equals(0)) break;
-                    Utils.displayInputError("1_0_ONLY");
+                    if (field.getValue() == null) return;
+                    if (!field.getValue().equals(1) && !field.getValue().equals(0)) {
+                        Utils.displayInputError("1_0_ONLY");
+                        continue;
+                    }
+                    if (field.getValue().equals(1) && Utils.doesSouthAndNorthExist(c, stationRef) != 1) {
+                        Utils.displayInputError("S/N_PLATFORM");
+                        continue;
+                    }
+                    break;
                 }
             }
             case "stnname", "address" -> Utils.updateValue(field);
@@ -555,12 +701,15 @@ public class Member1 implements Application {
                 Utils.displaySuccess(String.format("%s has been successfully created!", Field.searchByName("stncode", fields).getValue()));
             }
             else c.rollback();
-        } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
+        } catch (SQLException e) {
+            try { c.rollback(); } catch (SQLException rollbackError) { rollbackError.printStackTrace(); }
+            Utils.displayDatabaseError(null, e);
+        }
     }
 
     
     private void searchStation() {
-        String sql = "SELECT ROW_NUMBER() OVER (ORDER BY s.stncode ASC) AS row_num, " +
+        String sql = "SELECT ROW_NUMBER() OVER (ORDER BY s.stnname ASC, s.stncode ASC) AS row_num, " +
                     "s.stncode, s.stnname, s.brgycode, b.brgyname, " +
                     "s.address, " +
                     "IF(s.active = 1, 'Active', 'Inactive') AS active, " +
@@ -577,7 +726,7 @@ public class Member1 implements Application {
                     "FROM station s " +
                     "JOIN refbarangay b ON s.brgycode = b.brgycode ";
 
-        String tail = "ORDER BY s.stncode ASC;";
+        String tail = "ORDER BY s.stnname ASC, s.stncode ASC;";
 
         List<Filter> filters = List.of(
             new Filter("s.stncode", "Station Code", "VARCHAR(8)", "=", false),
@@ -593,7 +742,21 @@ public class Member1 implements Application {
             Field identifier = new Field("s.stncode", "Station Code", "VARCHAR(8)");
             Utils.retrieveRecordMenu(res, identifier);
 
-            selected = identifier.getValue() == null ? null : identifier;
+            selectedStation = identifier.getValue() == null ? null : identifier;
+            selectedPlatform = null;
+
+            if (selectedStation != null) {
+                String platformSql = "SELECT platno, stncode, platname, directn, capacity, " +
+                        "IF(active = 1, 'Active', 'Inactive') AS active " +
+                        "FROM `platform` WHERE stncode = ? " +
+                        "ORDER BY directn ASC, platno ASC";
+                try (PreparedStatement ps = Utils.prepareStatement(c, platformSql, new Field[]{selectedStation})) {
+                    System.out.println("\nRegistered Platforms:");
+                    ResultSet platforms = ps.executeQuery();
+                    if (!platforms.isBeforeFirst()) System.out.println("No platforms registered for this station.");
+                    else Utils.displaySqlResult(platforms);
+                }
+            }
 
         } catch (SQLException e) {
             Utils.displayDatabaseError(null, e);
@@ -616,14 +779,14 @@ public class Member1 implements Application {
         try (Connection c = Utils.getSqlConnection()) {
             // get the record to be updated
             Field ref = fields.get("Station Code");
-            if (selected == null) {
+            if (selectedStation == null) {
                 while (true) {
                     Utils.updateValue(ref);
                     if (ref.getValue() == null) return;
                     if (Utils.doesRecordExist(c, "station", ref)) break;
                     Utils.displayInputError("NO_RECORD");
                 }
-            } else ref.setValue(selected.getValue());
+            } else ref.setValue(selectedStation.getValue());
 
             // Retrieve and store the original values
             final String selectSql = "SELECT s.stncode, s.stnname, s.brgycode, s.address, s.active, s.revno " +
@@ -653,15 +816,7 @@ public class Member1 implements Application {
                     }
                     default -> {
                         String key = choice.substring(0, choice.indexOf("->")).trim();
-                        if ("Active".equalsIgnoreCase(key)) {
-                            int det = Utils.doesSouthAndNorthExist(c, ref);
-                            if (det != 1) {
-                                Utils.displayInputError("S/N_PLATFORM");
-                                continue;
-                            }
-                            
-                        }
-                        handleStationInput(c, fields.get(key));
+                        handleStationInput(c, fields.get(key), ref);
                     }
                 }
             }
@@ -683,7 +838,10 @@ public class Member1 implements Application {
             }
             else c.rollback();
             return false;
-        } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
+        } catch (SQLException e) {
+            try { c.rollback(); } catch (SQLException rollbackError) { rollbackError.printStackTrace(); }
+            Utils.displayDatabaseError(null, e);
+        }
         return false;
     }
 
@@ -694,16 +852,19 @@ public class Member1 implements Application {
         try (Connection c = Utils.getSqlConnection()) {
             c.setAutoCommit(false);
             while (true) {
-                if (selected == null) {
+                if (selectedStation == null) {
                     Object choice = Utils.getInput(prompt, ref.getType());
                     if (choice == null) return;
                     ref.setValue(choice);
-                } else ref.setValue(selected.getValue());
+                } else ref.setValue(selectedStation.getValue());
 
                 if (!Utils.doesRecordExist(c, "station", ref)) {
                     Utils.displayInputError("NO_RECORD");
-                    deleteStation();
-                    return;
+                    if (selectedStation != null) {
+                        selectedStation = null;
+                        selectedPlatform = null;
+                    }
+                    continue;
                 }
 
                 // show the record to be deleted
@@ -728,7 +889,8 @@ public class Member1 implements Application {
 
                 if (main) {
                     c.commit();
-                    selected = null;
+                    selectedStation = null;
+                    selectedPlatform = null;
                     Utils.displaySuccess(String.format("%s has been successfully deleted!", ref.getValue()));
                     return;
                 } else c.rollback();
