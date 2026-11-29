@@ -13,8 +13,8 @@ import javax.swing.plaf.TreeUI;
  */
 public class Utils {
     private static final String URL = "jdbc:mysql://localhost:3306/G09_lrtops";
-    private static final String USER = "root";
-    private static final String PASSWORD = "p@ssword";
+    private static String USER;
+    private static String PASSWORD;
     private static final int PADDING = 2;
     public static final Scanner SCANNER = new Scanner(System.in);
 
@@ -22,6 +22,12 @@ public class Utils {
     public static final String BOLD = "\u001b[1m";
     public static final String RED = "\u001b[31m";
     public static final String GREEN = "\u001b[32m";
+
+
+    public static void setDatabaseCredentials(String username, String password) {
+        USER = username;
+        PASSWORD = password;
+    }
 
     /**
      * Creates and returns a connection to the database.
@@ -34,7 +40,7 @@ public class Utils {
             Class.forName("com.mysql.cj.jdbc.Driver");
             return DriverManager.getConnection(URL, USER, PASSWORD);
         } catch (Exception e) {
-            e.printStackTrace();
+            System.out.println(RED + "Database connection failed: " + e.getMessage() + RESET);
             return null;
         }
     }

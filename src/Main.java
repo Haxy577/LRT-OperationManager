@@ -1,5 +1,37 @@
+/*
+    To run in command line interface:
+    1. Compile: javac -cp "lib\mysql-connector-j-26.10.0.jar" -d out src\*.java
+    2. Run: java -cp "out;lib\mysql-connector-j-26.10.0.jar" Main           
+*/
+
+import java.sql.Connection;
+import java.sql.SQLException;
+
 public class Main {
     public static void main(String[] args) {
+        // Database login
+        while (true) {
+            System.out.println("--- Database Login ---");
+
+            System.out.print("Enter database username: ");
+            String username = Utils.SCANNER.nextLine().trim();
+
+            System.out.print("Enter database password: ");
+            String password = Utils.SCANNER.nextLine();
+
+            Utils.setDatabaseCredentials(username, password);
+
+            try (Connection connection = Utils.getSqlConnection()) {
+                if (connection != null) {
+                    System.out.println(Utils.GREEN + "Database connection successful!" + Utils.RESET);
+                    break;
+                }
+            } catch (SQLException e) {
+                System.out.println(Utils.RED + "Database connection failed. Please try again." + Utils.RESET);
+            }
+        }
+
+
         String[] options = {
             "Member 1: Station Management",
             "Member 2: Train Management",
