@@ -176,80 +176,66 @@ public class Member1 implements Application {
     }
 
     private void deletePlatform() {
-        String prompt = "Input the Platform Reference of the record you wish to delete (blank to return): ";
+        if (selectedPlatform == null) {
+            Utils.displayError("Please search for and select a platform first.");
+            return;
+        }
+
         Field ref = new Field("platno", "Platform Reference", "VARCHAR(12)");
+        ref.setValue(selectedPlatform.getValue());
 
         try (Connection c = Utils.getSqlConnection()) {
             c.setAutoCommit(false);
 
-            while (true) {
-                if (selectedPlatform == null) {
-                    Object choice = Utils.getInput(prompt, ref.getType());
-                    if (choice == null) return;
-                    ref.setValue(choice);
-                } else {
-                    ref.setValue(selectedPlatform.getValue());
-                }
+            if (!Utils.doesRecordExist(c, "platform", ref)) {
+                Utils.displayInputError("NO_RECORD");
+                selectedPlatform = null;
+                return;
+            }
 
-                if (!Utils.doesRecordExist(c, "platform", ref)) {
+            String sql =
+                    "SELECT p.platno, p.stncode, p.platname, p.directn, " +
+                    "p.capacity, IF(p.active = 1, 'Active', 'Inactive') AS active, " +
+                    "IF(s.active = 1, 'Active', 'Inactive') AS stationstatus, " +
+                    "s.active AS stationactive " +
+                    "FROM `platform` p " +
+                    "JOIN station s ON p.stncode = s.stncode " +
+                    "WHERE p.platno = ?";
+
+            int stationActive;
+            try (PreparedStatement ps = Utils.prepareStatement(c, sql, new Field[]{ref});
+                ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
                     Utils.displayInputError("NO_RECORD");
-                    continue;
-                }
-                String sql =
-                        "SELECT p.platno, p.stncode, p.platname, p.directn, " +
-                        "p.capacity, p.active, s.active AS stationactive " +
-                        "FROM `platform` p " +
-                        "JOIN station s ON p.stncode = s.stncode " +
-                        "WHERE p.platno = ?";
-
-                int stationActive = 0;
-
-                String activeSql = "SELECT s.active FROM station s " +
-                        "JOIN `platform` p ON p.stncode = s.stncode WHERE p.platno = ?";
-                try (PreparedStatement ps = Utils.prepareStatement(c, activeSql, new Field[]{ref});
-                     ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) stationActive = rs.getInt("active");
-                }
-
-                try (PreparedStatement ps = Utils.prepareStatement(c, sql, new Field[]{ref})) {
-                    Utils.displaySqlResult(ps.executeQuery());
-                }
-
-                // Confirm if the user wants to delete the record
-                String[] choices = {"Yes", "No"};
-                String confirm = Utils.displayMenu(
-                        "Are you sure you want to delete this record?",
-                        choices
-                );
-
-                if (confirm.equalsIgnoreCase("No")) return;
-
-                // Check whether the platform has existing train calls
-                if (Utils.doesRecordExist(c, "traincall", ref)) {
-                    Utils.displayError( "Failed to delete record because it has existing train calls!");
-                    return;
-                }
-
-                // An active station must retain both directional platforms
-                if (stationActive == 1) {
-                    Utils.displayError("Failed to delete record because its station is still active!");
-                    return;
-                }
-
-                boolean main = Utils.safeDeleteRecord(c, "platform", null, ref);
-
-                if (main) {
-                    c.commit();
                     selectedPlatform = null;
-
-                    Utils.displaySuccess(
-                            String.format("%s has been successfully deleted!", ref.getValue())
-                    );
-
                     return;
-                } else {
-                    c.rollback();
                 }
+                stationActive = rs.getInt("stationactive");
+            }
+
+            if (Utils.doesRecordExist(c, "traincall", ref)) {
+                Utils.displayError("Failed to delete record because it has existing train calls!");
+                return;
+            }
+            if (stationActive == 1) {
+                Utils.displayError("Failed to delete record because its station is still active!");
+                return;
+            }
+
+            try (PreparedStatement ps = Utils.prepareStatement(c, sql, new Field[]{ref})) {
+                Utils.displaySqlResult(ps.executeQuery());
+            }
+
+            String confirm = Utils.displayMenu(
+                    "Are you sure you want to delete this record?", new String[]{"Yes", "No"});
+            if (confirm.equalsIgnoreCase("No")) return;
+
+            if (Utils.safeDeleteRecord(c, "platform", null, ref)) {
+                c.commit();
+                selectedPlatform = null;
+                Utils.displaySuccess(String.format("%s has been successfully deleted!", ref.getValue()));
+            } else {
+                c.rollback();
             }
 
         } catch (SQLException e) {
@@ -258,6 +244,11 @@ public class Member1 implements Application {
     }
 
     private void updatePlatform() {
+        if (selectedPlatform == null) {
+            Utils.displayError("Please search for and select a platform first.");
+            return;
+        }
+
         Map<String, Field> fields = new LinkedHashMap<>();
 
         // Add modifiable fields
@@ -385,42 +376,42 @@ public class Member1 implements Application {
     }
 
     private void searchPlatform() {
-    if (selectedStation == null) {
-        Utils.displayError("Please search for and select a station first.");
-        return;
+        if (selectedStation == null) {
+            Utils.displayError("Please search for and select a station first.");
+            return;
+        }
+
+        String stationCode = selectedStation.getValue().toString().replace("'", "''");
+
+        String sql = "SELECT ROW_NUMBER() OVER (ORDER BY p.platno ASC) AS row_num, " +
+                "p.platno, p.stncode, s.stnname, p.platname, p.directn, " +
+                "p.capacity, IF(p.active = 1, 'Active', 'Inactive') AS active " +
+                "FROM `platform` p " +
+                "JOIN station s ON p.stncode = s.stncode " +
+                "WHERE p.stncode = '" + stationCode + "' ";
+
+        String tail = "ORDER BY p.stncode ASC, p.directn ASC, p.platno ASC;";
+
+        List<Filter> filters = List.of(
+                new Filter("p.platno", "Platform Reference", "VARCHAR(12)", "LIKE", false),
+                new Filter("p.platname", "Platform Name", "VARCHAR(50)", "LIKE", false),
+                new Filter("p.directn", "Direction", "VARCHAR(10)", new String[]{"Northbound", "Southbound"}, "=", false),
+                new Filter("p.active", "Platform Activation Status", "TINYINT", new String[]{"1", "0"}, "=", false)
+        );
+
+        try (Connection c = Utils.getSqlConnection()) {
+            ResultSet res = Utils.sqlSearch(c, sql, null, tail, null, filters);
+
+            Field identifier = new Field("p.platno", "Platform Reference", "VARCHAR(12)");
+            Utils.retrieveRecordMenu(res, identifier);
+
+            selectedPlatform = identifier.getValue() == null ? null : identifier;
+
+        } catch (SQLException e) {
+            Utils.displayDatabaseError(null, e);
+        }
     }
-
-    String sql = "SELECT ROW_NUMBER() OVER (ORDER BY p.platno ASC) AS row_num, " +
-            "p.platno, p.stncode, s.stnname, p.platname, p.directn, " +
-            "p.capacity, IF(p.active = 1, 'Active', 'Inactive') AS active " +
-            "FROM `platform` p " +
-            "JOIN station s ON p.stncode = s.stncode ";
-
-    String tail = "ORDER BY p.platno ASC;";
-
-    List<Filter> filters = List.of(
-            new Filter("p.platno", "Platform Reference", "VARCHAR(12)", "LIKE", false),
-            new Filter("s.stnname", "Station Name", "VARCHAR(100)", "LIKE", false),
-            new Filter("p.platname", "Platform Name", "VARCHAR(50)", "LIKE", false),
-            new Filter("p.directn", "Direction", "VARCHAR(10)", new String[]{"Northbound", "Southbound"}, "=", false),
-            new Filter("p.active", "Platform Activation Status", "TINYINT", new String[]{"1", "0"}, "=", false)
-    );
-
-    try (Connection c = Utils.getSqlConnection()) {
-        Filter stationFilter = new Filter("p.stncode", "Selected Station", "VARCHAR(8)",
-                new String[]{selectedStation.getValue().toString()}, "=", false);
-        ResultSet res = Utils.sqlSearch(c, sql, null, tail, List.of(stationFilter), filters);
-
-        Field identifier = new Field("p.platno", "Platform Reference", "VARCHAR(12)");
-        Utils.retrieveRecordMenu(res, identifier);
-
-        selectedPlatform = identifier.getValue() == null ? null : identifier;
-
-    } catch (SQLException e) {
-        Utils.displayDatabaseError(null, e);
-    }
-}
-
+    
     private void createPlatform() {
         ArrayList<Field> fields = new ArrayList<>();
         fields.add(new Field("platno", "Platform Code", "VARCHAR(12)"));
