@@ -708,21 +708,12 @@ public class Member1 implements Application {
     }
 
     
+    
     private void searchStation() {
         String sql = "SELECT ROW_NUMBER() OVER (ORDER BY s.stnname ASC, s.stncode ASC) AS row_num, " +
                     "s.stncode, s.stnname, s.brgycode, b.brgyname, " +
                     "s.address, " +
-                    "IF(s.active = 1, 'Active', 'Inactive') AS active, " +
-
-                    "(SELECT COUNT(*) " +
-                    "FROM traincall t " +
-                    "JOIN `platform` p ON t.platno = p.platno " +
-                    "WHERE p.stncode = s.stncode) AS TotalTrainCalls, " +
-
-                    "(SELECT COUNT(*) " +
-                    "FROM gateflow g " +
-                    "WHERE g.stncode = s.stncode) AS RecordedIntervals " +
-
+                    "IF(s.active = 1, 'Active', 'Inactive') AS active " +
                     "FROM station s " +
                     "JOIN refbarangay b ON s.brgycode = b.brgycode ";
 
@@ -746,15 +737,47 @@ public class Member1 implements Application {
             selectedPlatform = null;
 
             if (selectedStation != null) {
+                // Display selected station details
+                String stationSql = "SELECT s.stncode, s.stnname, s.brgycode, b.brgyname, " +
+                                    "s.address, IF(s.active = 1, 'Active', 'Inactive') AS active, " +
+                                    "(SELECT COUNT(*) FROM gateflow g WHERE g.stncode = s.stncode) AS RecordedIntervals " +
+                                    "FROM station s " +
+                                    "JOIN refbarangay b ON s.brgycode = b.brgycode " +
+                                    "WHERE s.stncode = ?";
+
+                try (PreparedStatement ps = Utils.prepareStatement(c, stationSql, new Field[]{selectedStation})) {
+                    ResultSet station = ps.executeQuery();
+
+                    if (station.next()) {
+                        System.out.println("\nSelected Station Details:");
+                        System.out.println("----------------------------------------");
+                        System.out.println("Station Code : " + station.getString("stncode"));
+                        System.out.println("Station Name : " + station.getString("stnname"));
+                        System.out.println("Barangay     : " + station.getString("brgyname") +
+                                        " (" + station.getString("brgycode") + ")");
+                        System.out.println("Location     : " + station.getString("address"));
+                        System.out.println("Activation   : " + station.getString("active"));
+                        System.out.println("Recorded Gate Intervals : " + station.getInt("RecordedIntervals"));
+                        System.out.println("----------------------------------------");
+                    }
+                }
+
+                // Display registered platforms
                 String platformSql = "SELECT platno, stncode, platname, directn, capacity, " +
-                        "IF(active = 1, 'Active', 'Inactive') AS active " +
-                        "FROM `platform` WHERE stncode = ? " +
-                        "ORDER BY directn ASC, platno ASC";
+                                    "IF(active = 1, 'Active', 'Inactive') AS active " +
+                                    "FROM `platform` WHERE stncode = ? " +
+                                    "ORDER BY directn ASC, platno ASC";
+
                 try (PreparedStatement ps = Utils.prepareStatement(c, platformSql, new Field[]{selectedStation})) {
                     System.out.println("\nRegistered Platforms:");
                     ResultSet platforms = ps.executeQuery();
-                    if (!platforms.isBeforeFirst()) System.out.println("No platforms registered for this station.");
-                    else Utils.displaySqlResult(platforms);
+
+                    if (!platforms.isBeforeFirst()) {
+                        System.out.println("No platforms registered for this station.");
+                        System.out.println();
+                    } else {
+                        Utils.displaySqlResult(platforms);
+                    }
                 }
             }
 
@@ -762,7 +785,6 @@ public class Member1 implements Application {
             Utils.displayDatabaseError(null, e);
         }
     }
-
 
     private void updateStation() {
         Map<String, Field> fields = new LinkedHashMap<>();

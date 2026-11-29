@@ -1,5 +1,7 @@
 /*
-    To run in command line interface:
+    Note: Stay in LRT-OperationManager folder and run the commands in cmd
+
+    Steps to run the program:
     1. Compile: javac -cp "lib\mysql-connector-j-26.10.0.jar" -d out src\*.java
     2. Run: java -cp "out;lib\mysql-connector-j-26.10.0.jar" Main           
 */
