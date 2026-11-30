@@ -337,7 +337,7 @@ public class Member4 implements Application {
         while (isRunning) {
             int counter = 1;
             System.out.println("Filter Options: ");
-            System.out.println("---------------------------------------------------");
+            System.out.println("-----------------------------------------------------");
             for (Map.Entry<String, Object> entry : filters.entrySet()) {
                 String filterName = entry.getKey();
                 String filterValue = entry.getValue() == null ? "[NONE]" : entry.getValue().toString();
@@ -348,7 +348,7 @@ public class Member4 implements Application {
             System.out.println(" [5] Run Search");
             System.out.println(" [6] Reset Filters");
             System.out.println(" [7] Back to Main Menu");
-            System.out.println("---------------------------------------------------");
+            System.out.println("-----------------------------------------------------");
             int choice = getIntInRange("Choice: ",
                     Utils.RED + "Invalid input, please select from the list above." + Utils.RESET, 1, 7);
             switch (choice) {
