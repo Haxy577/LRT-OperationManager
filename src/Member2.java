@@ -62,7 +62,10 @@ public class Member2 implements Application {
             else if (choice.contains("Edit")) updateTrain();
             else if (choice.contains("Delete")) deleteTrain();
             else if (choice.contains("Reset Selection")) selected = null;
-            else return;
+            else {
+                selected = null;
+                return;
+            }
         }
     }
 
@@ -82,7 +85,10 @@ public class Member2 implements Application {
             else if (choice.contains("Edit")) updateTask();
             else if (choice.contains("Delete")) deleteTask();
             else if (choice.contains("Reset Selection")) selected = null;
-            else return;
+            else {
+                selected = null;
+                return;
+            }
         }
     }
 
@@ -245,7 +251,7 @@ public class Member2 implements Application {
             c.setAutoCommit(false);
             List<Field> mainValues = List.of(fields.get("Train Label"), fields.get("Train Type"), fields.get("Train Activation"), fields.get("Revision"), ref);
             boolean main = Utils.modifyTable(c, mainUpdate, mainValues);
-            boolean sub = true, del = true;
+            boolean sub = false, del = true;
 
             if (main && "Passenger".equalsIgnoreCase(type)) {
                 List<Field> subValues = List.of(fields.get("Number of Cars"), fields.get("Passenger Capacity"), fields.get("Revision"), ref);
@@ -255,7 +261,7 @@ public class Member2 implements Application {
                     Utils.modifyTable(c, insert, subValues);
                 }
                 String subUpdate = "UPDATE passengertrain SET cars = ?, paxcap = ?, revno = revno + 1 WHERE revno = ? AND trainno = ?;";
-                sub = Utils.modifyTable(c, subUpdate, subValues);
+                if (del) sub = Utils.modifyTable(c, subUpdate, subValues);
             } else if (main && "Service".equalsIgnoreCase(type)) {
                 List<Field> subValues = List.of(fields.get("Duty Type"), fields.get("Load Capacity"), fields.get("Revision"), fields.get("Train Reference"));
                 if (hasTypeChange) {
@@ -264,7 +270,7 @@ public class Member2 implements Application {
                     Utils.modifyTable(c, insert, subValues);
                 }
                 String subUpdate = "UPDATE servicetrain SET dutytype = ?, loadton = ?, revno = revno + 1 WHERE revno = ? AND trainno = ?;";
-                sub = Utils.modifyTable(c, subUpdate, subValues);
+                if (del) sub = Utils.modifyTable(c, subUpdate, subValues);
             }
 
             if (main && sub && del) {
@@ -278,7 +284,7 @@ public class Member2 implements Application {
     private void updateTask() {
         Map<String, Field> fields = new LinkedHashMap<>();
         // Add modifiable fields
-        fields.put("Task Date", new Field("taskdate", "Task Date", "DATE"));
+        fields.put("Task Date", new Field("taskdate", "Task Date", "DATE PAST"));
         fields.put("Task Type", new Field("tasktype", "Task Type", "VARCHAR(15)"));
         fields.put("Duration in Hours", new Field("hours", "Duration in Hours", "DECIMAL(8,2) UNSIGNED"));
         fields.put("Details", new Field("details", "Details", "VARCHAR(255)"));
