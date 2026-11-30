@@ -1,3 +1,4 @@
+import java.math.BigDecimal;
 import java.sql.*;
 import java.sql.Date;
 import java.time.LocalDate;
@@ -546,7 +547,7 @@ public class Utils {
                 else if (type.contains("SMALLINT")) {
                     if ((isUnsigned && val <= 65535) || (!isUnsigned && val >= -32768 && val <= 32767)) return (int) val;
                 }
-                else if ((isUnsigned && val <= 4294967295L) || (!isUnsigned && val >= -2147483648 && val <= 2147483647)) return Integer.parseInt(input);
+                else if ((isUnsigned && val <= 4294967295L) || (!isUnsigned && val >= -2147483648 && val <= 2147483647)) return val;
                 displayInputError("OVERFLOW");
                 return null;
             }
@@ -582,7 +583,7 @@ public class Utils {
                     displayInputError("PRECISION");
                     return null;
                 }
-                return Double.parseDouble(input);
+                return BigDecimal.valueOf(Double.parseDouble(input));
             } else
                 return null;
         } catch (Exception e) {

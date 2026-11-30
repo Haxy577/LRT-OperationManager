@@ -95,12 +95,12 @@ public class Member2 implements Application {
     private void generateReport() {
         String sql = "SELECT t.trainno AS Train_Reference, t.label AS Label, t.traintyp AS Train_Type, " +
                 "COUNT(c.callno) AS Call_Count, COUNT(DISTINCT p.stncode) AS Visited_Stations, MIN(c.arrat) AS Earliest, MAX(c.arrat) AS Latest " +
-                "FROM train t LEFT JOIN traincall c ON t.trainno = c.trainno AND c.arrat >= ? AND c.arrat <= ? LEFT JOIN platform p ON c.platno = p.platno ";
+                "FROM train t LEFT JOIN traincall c ON t.trainno = c.trainno AND c.arrat >= ? AND c.arrat < DATE_ADD(?, INTERVAL 1 DAY) LEFT JOIN platform p ON c.platno = p.platno ";
         String groupBy = "GROUP BY t.trainno";
         String tail = "ORDER BY Call_Count DESC, t.trainno ASC;";
         List<Filter> mandatory = List.of(
-                new Filter("c.arrat", "Start Date & Time", "DATETIME", ">=", false),
-                new Filter("c.arrat", "End Date & Time", "DATETIME", "<=", false)
+                new Filter("c.arrat", "Start Date", "DATE PAST", ">=", false),
+                new Filter("c.arrat", "End Date", "DATE PAST", "<", false)
         );
         List<Filter> optional = List.of(
                 new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "=", false),
