@@ -15,6 +15,7 @@ public class Utils {
     private static String URL = "jdbc:mysql://localhost:%s/G09_lrtops";
     private static String USER;
     private static String PASSWORD;
+    private static int PORT;
     private static final int PADDING = 2;
     public static final Scanner SCANNER = new Scanner(System.in);
 
@@ -27,7 +28,7 @@ public class Utils {
     public static void setDatabaseCredentials(String username, String password, int port) {
         USER = username;
         PASSWORD = password;
-        URL = String.format(URL, port);
+        PORT = port;
     }
 
     /**
@@ -39,7 +40,7 @@ public class Utils {
     public static Connection getSqlConnection() {
         try {
             Class.forName("com.mysql.cj.jdbc.Driver");
-            return DriverManager.getConnection(URL, USER, PASSWORD);
+            return DriverManager.getConnection(String.format(URL, PORT), USER, PASSWORD);
         } catch (SQLException e) {
             String state = e.getSQLState();
             if (state.equals("28000")) Utils.displayError("Invalid username or password. Please try again.");
@@ -198,11 +199,30 @@ public class Utils {
             String labels = resultLabels(fields);
 
             // display result field labels
-            System.out.println("\n" + divider + "\n" + labels + "\n" + divider);
+            System.out.println(divider + "\n" + labels + "\n" + divider);
 
             // display resulting rows
             while (result.next()) displayRow(result, fields);
             System.out.println(divider);
+        } catch (Exception e) {displayDatabaseError(null, e);}
+    }
+
+    public static void displaySqlResult(String title, ResultSet result) {
+        if (title == null) return;
+        try {
+            ResultSetMetaData data = result.getMetaData();
+            LinkedHashMap<String, Integer> fields = getFieldSizes(data, PADDING);
+            int len = 1;
+            for (String s : fields.keySet()) len += fields.get(s) + 1;
+
+            int inner = len - 2;
+            System.out.println("+" + "-".repeat(inner) + "+");
+            title = title.length() > inner ? title.substring(0, inner - 3) + "..." : title; // truncate
+            int space = inner - title.length();
+            int left = space / 2;
+            int right = space - left;
+            System.out.println("|" + " ".repeat(left) + BOLD + title + RESET + " ".repeat(right) + "|");
+            displaySqlResult(result);
         } catch (Exception e) {displayDatabaseError(null, e);}
     }
 
@@ -225,12 +245,20 @@ public class Utils {
             // display result field labels
             System.out.println("\n" + divider + "\n" + labels + "\n" + divider);
 
+            // locate the identifier's column
+            int idCol = findColumnIndex(data, identifier.getName());
+            if (idCol == -1) {
+                displayError("Identifier '" + identifier.getName() + "' not found in result.");
+                identifier.setValue(null);
+                return;
+            }
+
             // store the identifier in a list
             List<Object> values = new ArrayList<>();
 
             // display and store the resulting rows
             while (res.next()) {
-                values.add(res.getObject(identifier.getName()));
+                values.add(res.getObject(idCol));
                 displayRow(res, fields);
             } System.out.println(divider);
 
@@ -255,6 +283,23 @@ public class Utils {
                 System.out.println(RED + "Please enter an integer between 1 to " + len + "!" + RESET);
             }
         } catch (Exception e) {displayDatabaseError(null, e);}
+    }
+
+    /**
+     * Finds the column index of the specified name in the result set metadata. It first matches against the
+     * column labels (aliases), then falls back to the actual underlying column names. Any table alias prefix is ignored.
+     *
+     * @param data the metadata of the result set
+     * @param name the column label or actual field name
+     * @return the index of the specified column
+     * @throws SQLException if the metadata cannot be read
+     */
+    private static int findColumnIndex(ResultSetMetaData data, String name) throws SQLException {
+        String col = name.substring(name.lastIndexOf('.') + 1);
+        int count = data.getColumnCount();
+        for (int i = 1; i <= count; i++) if (data.getColumnLabel(i).equalsIgnoreCase(col)) return i;
+        for (int i = 1; i <= count; i++) if (data.getColumnName(i).equalsIgnoreCase(col)) return i;
+        return -1;
     }
 
     /**

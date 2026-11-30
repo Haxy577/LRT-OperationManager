@@ -78,4 +78,9 @@ public class Filter extends Field {
     public String getReferenceSql() {
         return referenceSql;
     }
+
+    @Override
+    public String toString() {
+        return String.format("%s: %s", this.getLabel(), this.getValue());
+    }
 }
