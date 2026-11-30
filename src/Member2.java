@@ -93,8 +93,8 @@ public class Member2 implements Application {
         String groupBy = "GROUP BY t.trainno";
         String tail = "ORDER BY callcount DESC, t.trainno ASC;";
         List<Filter> mandatory = List.of(
-                new Filter("c.arrat", "Start Date", "DATETIME", ">=", false),
-                new Filter("c.arrat", "End Date", "DATETIME", "<=", false)
+                new Filter("c.arrat", "Start Date & Time", "DATETIME", ">=", false),
+                new Filter("c.arrat", "End Date & Time", "DATETIME", "<=", false)
         );
         List<Filter> optional = List.of(
                 new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "LIKE", false),
@@ -102,7 +102,12 @@ public class Member2 implements Application {
                 new Filter("callcount", "Minimum Call Count", "INT UNSIGNED", ">=", true)
         );
         try (Connection c = Utils.getSqlConnection()){
-            Utils.displaySqlResult(Utils.sqlSearch(c, sql, groupBy, tail, mandatory, optional));
+            ResultSet res  = Utils.sqlSearch(c, sql, groupBy, tail, mandatory, optional);
+            System.out.println("Report 2: Train Visit Participation by Member 2 - Richmond Salvador");
+            System.out.println("Filters:");
+            for (Filter f : mandatory) System.out.println(f.toString());
+            for (Filter f : optional) if (f.getValue() != null) System.out.println(f.toString());
+            Utils.displaySqlResult(res);
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
 
