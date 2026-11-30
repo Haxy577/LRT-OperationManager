@@ -641,7 +641,7 @@ public class Utils {
         }
         String msg = switch (type) {
             case "REVISION" -> "Please try again, the record/table you are trying to update/delete is outdated";
-            case "DELETE" -> "Please try again, the record you are trying to update/delete does not exist";
+            case "DELETE" -> "Please try again, the record you are trying to update/delete does not exist anymore";
             default -> "Error";
         };
         displayError("Database Error: " + msg);

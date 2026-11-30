@@ -224,8 +224,19 @@ public class Member2 implements Application {
                     case "Confirm" -> {
                         if (!Utils.checkAllFields(active)) continue;
                         boolean hasTypeChange = !originalValues.get("Train Type").toString().equalsIgnoreCase(type);
-                        saveTrainUpdate(c, fields, hasTypeChange);
-                        return;
+                        if (saveTrainUpdate(c, fields, hasTypeChange)) {
+                            selected = null;
+                            return;
+                        } else {
+                            if (!Utils.doesRecordExist(c, "train", ref)) {
+                                Utils.displayDatabaseError("DELETE", null);
+                                selected = null;
+                                return;
+                            } else {
+                                Utils.displayDatabaseError("REVISION", null);
+                                originalValues = Utils.loadValues(c, selectSql, ref, fields);
+                            }
+                        }
                     }
                     default -> {
                         String key = choice.substring(0, choice.indexOf("->")).trim();
@@ -243,7 +254,7 @@ public class Member2 implements Application {
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
 
-    private void saveTrainUpdate(Connection c, Map<String, Field> fields, boolean hasTypeChange) {
+    private boolean saveTrainUpdate(Connection c, Map<String, Field> fields, boolean hasTypeChange) {
         String mainUpdate = "UPDATE train SET label = ?, traintyp = ?, active = ?, revno = revno + 1 WHERE revno = ? AND trainno = ?;";
         Field ref = fields.get("Train Reference");
         String type = fields.get("Train Type").getValue().toString();
@@ -276,9 +287,10 @@ public class Member2 implements Application {
             if (main && sub) {
                 c.commit();
                 Utils.displaySuccess(String.format("%s has been successfully updated!", ref.getValue()));
-            }
-            else c.rollback();
+                return true;
+            } else c.rollback();
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
+        return false;
     }
 
     private void updateTask() {
@@ -368,8 +380,7 @@ public class Member2 implements Application {
 
                 if (!Utils.doesRecordExist(c, "train", ref)) {
                     Utils.displayInputError("NO_RECORD");
-                    deleteTrain();
-                    return;
+                    continue;
                 }
 
                 // show the record to be deleted
@@ -417,12 +428,6 @@ public class Member2 implements Application {
                 "t.trainno AS Train_Reference, t.dutytype AS Duty_Type, t.loadton AS Payload_Capacity, s.details AS Details " +
                 "FROM servicetask s JOIN servicetrain t ON s.trainno = t.trainno WHERE s.taskno = ?;";
 
-        if (selected == null) {
-            Object choice = Utils.getInput(prompt, field.getType());
-            if (choice == null) return;
-            field.setValue(choice);
-        } else field.setValue(selected.getValue());
-
         try (Connection c = Utils.getSqlConnection()) {
             c.setAutoCommit(false);
 
@@ -436,11 +441,6 @@ public class Member2 implements Application {
                 Utils.displayInputError("NO_RECORD");
             }
             while (true) {
-                if (!Utils.doesRecordExist(c, "servicetask", field)) {
-                    Utils.displayInputError("NO_RECORD");
-                    continue;
-                }
-
                 // show the task to be deleted
                 try (PreparedStatement ps = Utils.prepareStatement(c, sql, new Field[]{field})) {
                     Utils.displaySqlResult(ps.executeQuery());
