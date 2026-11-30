@@ -308,7 +308,7 @@ public class Utils {
      * @throws SQLException if the metadata cannot be read
      */
     private static int findColumnIndex(ResultSetMetaData data, String name) throws SQLException {
-        String col = name.substring(name.lastIndexOf('.') + 1);
+        String col = name.substring(name.lastIndexOf('.') + 1).replaceAll("[-_]", "");
         int count = data.getColumnCount();
         for (int i = 1; i <= count; i++) if (data.getColumnLabel(i).replaceAll("[-_]", "").equalsIgnoreCase(col)) return i;
         for (int i = 1; i <= count; i++) if (data.getColumnName(i).equalsIgnoreCase(col)) return i;
@@ -591,7 +591,7 @@ public class Utils {
                     displayInputError("PRECISION");
                     return null;
                 }
-                return BigDecimal.valueOf(Double.parseDouble(input));
+                return new BigDecimal(input);
             } else
                 return null;
         } catch (Exception e) {

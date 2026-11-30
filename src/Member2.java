@@ -99,8 +99,8 @@ public class Member2 implements Application {
         String groupBy = "GROUP BY t.trainno";
         String tail = "ORDER BY Call_Count DESC, t.trainno ASC;";
         List<Filter> mandatory = List.of(
-                new Filter("c.arrat", "Start Date", "DATE PAST", ">=", false),
-                new Filter("c.arrat", "End Date", "DATE PAST", "<", false)
+                new Filter("c.arrat", "Start Date", "DATE", ">=", false),
+                new Filter("c.arrat", "End Date", "DATE", "<", false)
         );
         List<Filter> optional = List.of(
                 new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "=", false),
@@ -400,14 +400,20 @@ public class Member2 implements Application {
 
                 boolean sub = false;
 
+                // check dependencies
+                if (Utils.doesRecordExist(c, "traincall", ref) || Utils.doesRecordExist(c, "servicetask", ref)) {
+                    Utils.displayInputError("DELETE");
+                    return;
+                }
+
                 if (Utils.doesRecordExist(c, "passengertrain", ref)) {
                     sub = Utils.safeDeleteRecord(c, "passengertrain", null, ref);
                 } else if (Utils.doesRecordExist(c, "servicetrain", ref)) {
-                    sub = Utils.safeDeleteRecord(c, "servicetrain", new String[] {"servicetask"}, ref);
+                    sub = Utils.safeDeleteRecord(c, "servicetrain", null, ref);
                 } else sub = true;
 
                 boolean main = false;
-                if (sub) main = Utils.safeDeleteRecord(c, "train", new String[] {"traincall"}, ref); // only try to delete once child records are deleted
+                if (sub) main = Utils.safeDeleteRecord(c, "train", null, ref); // only try to delete once child records are deleted
 
                 if (main) {
                     c.commit();
