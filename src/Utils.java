@@ -355,6 +355,7 @@ public class Utils {
                 case "Confirm" -> {
                     // make sure there are no null values in mandatory filters
                     if (mandatory != null && !checkAllFields(new ArrayList<>(mandatory))) continue;
+                    if (!checkRanges(filters)) continue;
 
                     List<Filter> configured = new ArrayList<>();
                     // add filters before the having clause
@@ -392,6 +393,29 @@ public class Utils {
                 }
             }
         }
+    }
+
+    /**
+     * Checks all filters with a pair of operator ranges (e.g., f1 = "<" f2 = ">"). It would check if the lower-bound
+     * filter (i.e., has the operator containing ">") comes before the upper-bound filter (i.e., has the operator containing "<").
+     *
+     * @param filters the list of filters
+     * @return true if all filters are valid, false otherwise
+     */
+    public static boolean checkRanges(List<Filter> filters) {
+        for (Filter lo : filters) {
+            if (lo.getValue() == null || !lo.getOperator().contains(">")) continue;
+            for (Filter hi : filters) {
+                if (hi == lo || hi.getValue() == null || !hi.getOperator().contains("<") || !lo.getName().equalsIgnoreCase(hi.getName())) continue;
+                Object a = lo.getValue(), b = hi.getValue();
+                if (a instanceof Comparable && a.getClass().equals(b.getClass())) {
+                    if (((Comparable) a).compareTo(b) > 0) {
+                        displayError(String.format("Invalid input: %s must come before %s", lo.getLabel(), hi.getLabel()));
+                        return false;
+                    }
+                }
+            }
+        } return true;
     }
 
     /**
