@@ -425,6 +425,16 @@ public class Member2 implements Application {
 
         try (Connection c = Utils.getSqlConnection()) {
             c.setAutoCommit(false);
+
+            while (true) {
+                if (selected == null) {
+                    Object choice = Utils.getInput(prompt, field.getType());
+                    if (choice == null) return;
+                    field.setValue(choice);
+                } else field.setValue(selected.getValue());
+                if (Utils.doesRecordExist(c, "servicetask", field)) break;
+                Utils.displayInputError("NO_RECORD");
+            }
             while (true) {
                 if (!Utils.doesRecordExist(c, "servicetask", field)) {
                     Utils.displayInputError("NO_RECORD");
