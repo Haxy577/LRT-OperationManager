@@ -628,6 +628,24 @@ public class Member2 implements Application {
                         if (!Utils.checkAllFields(new ArrayList<>(fields.values()))) continue;
                         c.setAutoCommit(false);
 
+                        // check if train is still eligible
+                        String train = "SELECT active FROM train WHERE trainno = ?";
+                        Field trainNo = fields.get("Train Reference");
+                        try (PreparedStatement ps = c.prepareStatement(train)) {
+                            ps.setObject(1, trainNo.getValue(), trainNo.getSqlType());
+                            ResultSet rs = ps.executeQuery();
+                            if (!rs.next()) {
+                                Utils.displayError("Please try again, the train inputted does not exists anymore");
+                                fields.get("Train Reference").setValue(null);
+                                continue;
+                            }
+                            else if (!rs.getBoolean(1)) {
+                                Utils.displayError("Please try again, the train is no longer active");
+                                fields.get("Train Reference").setValue(null);
+                                continue;
+                            }
+                        }
+
                         boolean res = Utils.modifyTable(c, sql, new ArrayList<>(fields.values()));
                         if (res) {
                             c.commit();
