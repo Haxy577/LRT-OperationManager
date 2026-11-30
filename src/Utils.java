@@ -15,6 +15,7 @@ public class Utils {
     private static String URL = "jdbc:mysql://localhost:%s/G09_lrtops";
     private static String USER;
     private static String PASSWORD;
+    private static int PORT;
     private static final int PADDING = 2;
     public static final Scanner SCANNER = new Scanner(System.in);
 
@@ -27,7 +28,7 @@ public class Utils {
     public static void setDatabaseCredentials(String username, String password, int port) {
         USER = username;
         PASSWORD = password;
-        URL = String.format(URL, port);
+        PORT = port;
     }
 
     /**
@@ -39,7 +40,7 @@ public class Utils {
     public static Connection getSqlConnection() {
         try {
             Class.forName("com.mysql.cj.jdbc.Driver");
-            return DriverManager.getConnection(URL, USER, PASSWORD);
+            return DriverManager.getConnection(String.format(URL, PORT), USER, PASSWORD);
         } catch (SQLException e) {
             String state = e.getSQLState();
             if (state.equals("28000")) Utils.displayError("Invalid username or password. Please try again.");
