@@ -2,8 +2,10 @@
     Note: Stay in LRT-OperationManager folder and run the commands in cmd
 
     Steps to run the program:
-    1. Compile: javac -cp "lib\mysql-connector-j-26.10.0.jar" -d out src\*.java
-    2. Run: java -cp "out;lib\mysql-connector-j-26.10.0.jar" Main           
+    1. Compile: javac -cp "lib\mysql-connector-j-26.10.0.jar" -d out src\*.java     (Windows)
+                javac -cp "lib/mysql-connector-j-26.10.0.jar" -d out src/*.java     (Mac)
+    2. Run: java -cp "out;lib\mysql-connector-j-26.10.0.jar" Main   (Windows)
+            java -cp "out:lib/mysql-connector-j-26.10.0.jar" Main   (Mac) 
 */
 
 import java.sql.Connection;
@@ -33,7 +35,6 @@ public class Main {
             }
         }
 
-
         String[] options = {
             "Member 1: Station Management",
             "Member 2: Train Management",
@@ -43,7 +44,6 @@ public class Main {
         };
         while (true) {
             String choice = Utils.displayMenu("--- LRT Database Application ---", options);
-            
             switch (choice) {
                 case "Member 1: Station Management" -> new Member1().menu();
                 case "Member 2: Train Management" -> new Member2().menu();

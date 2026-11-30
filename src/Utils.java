@@ -133,7 +133,7 @@ public class Utils {
     public static String resultDivider(LinkedHashMap<String, Integer> fields) {
         if (fields == null) return "";
         StringBuilder divider = new StringBuilder("+");
-        for (String f : fields.keySet()) divider.repeat("-", fields.get(f)).append("+");
+        for (String f : fields.keySet()) divider.append("-".repeat(fields.get(f))).append("+");
         return divider.toString();
     }
 
@@ -147,7 +147,7 @@ public class Utils {
     public static String resultLabels(LinkedHashMap<String, Integer> fields) {
         if (fields == null) return "";
         StringBuilder labels = new StringBuilder("|");
-        for (String f : fields.keySet()) labels.append(BOLD + f + RESET).repeat(" ", fields.get(f) - f.length()).append("|");
+        for (String f : fields.keySet()) labels.append(BOLD + f + RESET).append(" ".repeat(fields.get(f) - f.length())).append("|");
         return labels.toString();
     }
 
@@ -168,7 +168,7 @@ public class Utils {
             int width = fields.get(f);
             int len = val.length();
             if (len > width) val = val.substring(0, width - 3) + "..."; // truncate string if longer that reserved width
-            row.append(val).repeat(" ", width - len).append("|");
+            row.append(val).append(" ".repeat(width - len)).append("|");
         } System.out.println(row);
     }
 

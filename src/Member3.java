@@ -130,22 +130,6 @@ public class Member3 implements Application{
             new Filter("tc.arrat", "End Arrival Date", "DATE", "<=", false)
         );
         try (Connection c = Utils.getSqlConnection()) {
-            // Scanner scanner = new Scanner(System.in);
-            // System.out.print("Enter Call Reference: ");
-            // String filter = scanner.nextLine();
-
-            // String sql = "SELECT * FROM traincall WHERE callno = ?";
-
-            // try (PreparedStatement ps = c.prepareStatement(sql)) {
-            //     ps.setString(1, filter);
-                
-            //     try (ResultSet result = ps.executeQuery()) {
-            //         while (result.next()) {
-            //             String callno = result.getString("callno");
-            //             System.out.println(callno);
-            //         }
-            //     }
-            // }
             Utils.displaySqlResult(Utils.sqlSearch(c, sql, null, null, null, filters));
         } catch (SQLException e) {
             Utils.displayDatabaseError(null, e);
@@ -153,11 +137,6 @@ public class Member3 implements Application{
     }
 
     private void recordDeparture() {
-        // Scanner scanner = new Scanner(System.in);
-        // // System.out.print("Enter Call Reference: ");
-        // // String lol = scanner.nextLine();
-        // String lol = "CL250000001";
-        // String sql = "SELECT * FROM traincall WHERE callno = ?";
         Map<String, Field> fields = createCallFields();
 
         try (Connection c = Utils.getSqlConnection()) {
@@ -218,60 +197,13 @@ public class Member3 implements Application{
                         System.out.println("Departure successfully recorded!");
                         return;
                     }
-                } else if (choice == 3) { // Return
+                } else if (choice == 3) { // return
                     return;
                 }
             }
-            
-            // PreparedStatement ps = c.prepareStatement(sql);
-            // ps.setString(1, lol);
-
-            // try (ResultSet result = ps.executeQuery()) {
-            //     if (result.next()) {
-            //         String callno = result.getString("callno");
-            //         String trainno = result.getString("trainno");
-            //         String platno = result.getString("platno");
-            //         String status = result.getString("status");
-
-            //         System.out.println("Call Reference: " + callno);
-            //         System.out.println("Train Reference: " + trainno);
-            //         System.out.println("Platform Reference: " + platno);
-            //         System.out.println("Status: " + status);
-
-            //         System.out.println("wat u wanna update?");
-            //         System.out.println("1. Status");
-            //         System.out.println("2. Departed At");
-                    
-            //         int choice = scanner.nextInt();
-
-            //         String sqlQuery = "UPDATE traincall SET ";
-            //         if (choice == 1) {
-            //             sqlQuery = sqlQuery + "status = 'Departed' WHERE callno = " + lol;
-            //             PreparedStatement ps2 = c.prepareStatement(sqlQuery);
-            //             int rows = ps2.executeUpdate();
-            //             if (rows > 0) {
-            //                 System.out.println("Status updated successfully.");
-            //             }
-            //         } else if (choice == 2) {
-            //             System.out.println("Enter Date");
-            //             String newDate = scanner.nextLine();
-            //             sqlQuery = sqlQuery + "depat = ? WHERE callno = " + lol;
-            //             PreparedStatement ps2 = c.prepareStatement(sqlQuery);
-            //             ps2.setString(1, newDate);
-
-            //             int rows = ps2.executeUpdate();
-            //             if (rows > 0) {
-            //                 System.out.println("DepAt updated successfully.");
-            //             }
-            //         }
-            //     } else {
-            //         System.out.println("Record not found.");
-            //     }
-            // }
         } catch (SQLException e) {
             Utils.displayDatabaseError(null, e);
         }
-        // scanner.close();
     }
 
     private void editTrainCall() {
@@ -401,28 +333,6 @@ public class Member3 implements Application{
         } catch (SQLException e) {
             Utils.displayDatabaseError(null, e);
         }
-        
-        // try (Connection c = Utils.getSqlConnection()) {
-        //     Scanner scanner = new Scanner(System.in);
-        //     System.out.print("Enter Call Reference: ");
-        //     String filter = scanner.nextLine();
-
-        //     String sql = "DELETE FROM traincall where callno = ?";
-
-        //     try (PreparedStatement ps = c.prepareStatement(sql)) {
-        //         ps.setString(1, filter);
-        //         int rows = ps.executeUpdate();
-
-        //         if (rows > 0) {
-        //             System.out.println("Traincall has been deleted!");
-        //         } else {
-        //             System.out.println("No record found.");
-        //         }
-        //     }
-        //     scanner.close();
-        // } catch (SQLException e) {
-        //     Utils.displayDatabaseError(null, e);
-        // }
     }
 
     private void generateReport3() {
@@ -454,10 +364,9 @@ public class Member3 implements Application{
     }
 
 
-    // ------------------------------------------------------------
+    // ---------------------------- HELPER FUNCTIONS --------------------------------
 
 
-    // helper functions
     private void handleTrainCallInput(Connection c, Field field) {
         switch (field.getName()) {
             case "callno" -> {
