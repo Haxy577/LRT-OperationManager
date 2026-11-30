@@ -12,7 +12,7 @@ import javax.swing.plaf.TreeUI;
  * @author Richmond Salvador
  */
 public class Utils {
-    private static final String URL = "jdbc:mysql://localhost:3306/G09_lrtops";
+    private static String URL = "jdbc:mysql://localhost:%s/G09_lrtops";
     private static String USER;
     private static String PASSWORD;
     private static final int PADDING = 2;
@@ -24,9 +24,10 @@ public class Utils {
     public static final String GREEN = "\u001b[32m";
 
 
-    public static void setDatabaseCredentials(String username, String password) {
+    public static void setDatabaseCredentials(String username, String password, int port) {
         USER = username;
         PASSWORD = password;
+        URL = String.format(URL, port);
     }
 
     /**
@@ -39,8 +40,13 @@ public class Utils {
         try {
             Class.forName("com.mysql.cj.jdbc.Driver");
             return DriverManager.getConnection(URL, USER, PASSWORD);
+        } catch (SQLException e) {
+            String state = e.getSQLState();
+            if (state.equals("28000")) Utils.displayError("Invalid username or password. Please try again.");
+            else if (state.equals("08S01")) Utils.displayError("Database connection failed. Port number may be invalid.");
+            else Utils.displayError("Database connection failed. Please try again.");
+            return null;
         } catch (Exception e) {
-            System.out.println(RED + "Database connection failed: " + e.getMessage() + RESET);
             return null;
         }
     }
@@ -485,6 +491,7 @@ public class Utils {
                 } return val;
             } else if (type.contains("VARCHAR")) { // if its a varchar with a specified size
                 error = "VARCHAR";
+                if (type.indexOf('(') == -1) return input;
                 int len = Integer.parseInt(type.substring(type.indexOf('(') + 1, type.indexOf(')')));
                 if (input.length() > len) {
                     displayInputError("LENGTH");

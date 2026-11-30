@@ -17,13 +17,23 @@ public class Main {
         while (true) {
             System.out.println("--- Database Login ---");
 
-            System.out.print("Enter database username: ");
-            String username = Utils.SCANNER.nextLine().trim();
+            Object username = Utils.getInput("Enter database username (Blank to exit): ", "VARCHAR");
+            if (username == null) {
+                System.out.println("Exiting application...");
+                return;
+            }
+            Object password = Utils.getInput("Enter database password (Blank to exit): ", "VARCHAR");
+            if (password == null) {
+                System.out.println("Exiting application...");
+                return;
+            }
+            Object port = Utils.getInput("Enter port number (Blank to exit): ", "UNSIGNED INT");
+            if (port == null) {
+                System.out.println("Exiting application...");
+                return;
+            }
 
-            System.out.print("Enter database password: ");
-            String password = Utils.SCANNER.nextLine();
-
-            Utils.setDatabaseCredentials(username, password);
+            Utils.setDatabaseCredentials(username.toString(), password.toString(), Integer.parseInt(port.toString()));
 
             try (Connection connection = Utils.getSqlConnection()) {
                 if (connection != null) {
@@ -31,7 +41,7 @@ public class Main {
                     break;
                 }
             } catch (SQLException e) {
-                System.out.println(Utils.RED + "Database connection failed. Please try again." + Utils.RESET);
+                Utils.displayError("Database connection failed. Please try again.");
             }
         }
 
