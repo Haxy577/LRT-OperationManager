@@ -198,11 +198,30 @@ public class Utils {
             String labels = resultLabels(fields);
 
             // display result field labels
-            System.out.println("\n" + divider + "\n" + labels + "\n" + divider);
+            System.out.println(divider + "\n" + labels + "\n" + divider);
 
             // display resulting rows
             while (result.next()) displayRow(result, fields);
             System.out.println(divider);
+        } catch (Exception e) {displayDatabaseError(null, e);}
+    }
+
+    public static void displaySqlResult(String title, ResultSet result) {
+        if (title == null) return;
+        try {
+            ResultSetMetaData data = result.getMetaData();
+            LinkedHashMap<String, Integer> fields = getFieldSizes(data, PADDING);
+            int len = 1;
+            for (String s : fields.keySet()) len += fields.get(s) + 1;
+
+            System.out.println("-".repeat(len));
+            int inner = len - 2;
+            title = title.length() > inner ? title.substring(0, inner - 3) + "..." : title; // truncate
+            int space = inner - title.length();
+            int left = space / 2;
+            int right = space - left;
+            System.out.println("|" + " ".repeat(left) + title + " ".repeat(right) + "|");
+            displaySqlResult(result);
         } catch (Exception e) {displayDatabaseError(null, e);}
     }
 
