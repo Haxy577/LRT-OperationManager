@@ -20,16 +20,19 @@ public class Main {
             Object username = Utils.getInput("Enter database username (Blank to exit): ", "VARCHAR");
             if (username == null) {
                 System.out.println("Exiting application...");
+                Utils.closeResources();
                 return;
             }
             Object password = Utils.getInput("Enter database password (Blank to exit): ", "VARCHAR");
             if (password == null) {
                 System.out.println("Exiting application...");
+                Utils.closeResources();
                 return;
             }
             Object port = Utils.getInput("Enter port number (Blank to exit): ", "UNSIGNED INT");
             if (port == null) {
                 System.out.println("Exiting application...");
+                Utils.closeResources();
                 return;
             }
 
@@ -61,6 +64,7 @@ public class Main {
                 case "Member 4: Passenger Flow Management" -> new Member4().menu();
                 case "Exit" -> {
                     System.out.println("Exiting application...");
+                    Utils.closeResources();
                     return;
                 }
             }

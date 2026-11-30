@@ -51,6 +51,8 @@ public class Utils {
         }
     }
 
+    public static void closeResources() {SCANNER.close();}
+
     /**
      * Gets an integer input of a user that is within the range of 1 to the specified max inclusive [1,max].
      *
