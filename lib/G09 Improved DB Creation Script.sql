@@ -260235,18 +260235,33 @@ SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,N
 -- -----------------------------------------------------
 -- Schema G09_lrtops
 -- -----------------------------------------------------
-CREATE SCHEMA IF NOT EXISTS `G09_lrtops` ;
+CREATE SCHEMA IF NOT EXISTS `G09_lrtops` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci ;
 USE `G09_lrtops` ;
+
+-- -----------------------------------------------------
+-- Table `G09_lrtops`.`refsource`
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS `G09_lrtops`.`refsource` (
+  `source` VARCHAR(12) NOT NULL,
+  `sourcedes` VARCHAR(255) NULL DEFAULT NULL,
+  `revno` INT UNSIGNED NOT NULL DEFAULT '1',
+  PRIMARY KEY (`source`))
+ENGINE = InnoDB
+DEFAULT CHARACTER SET = utf8mb4
+COLLATE = utf8mb4_0900_ai_ci;
+
 
 -- -----------------------------------------------------
 -- Table `G09_lrtops`.`refbarangay`
 -- -----------------------------------------------------
 CREATE TABLE IF NOT EXISTS `G09_lrtops`.`refbarangay` (
   `brgycode` VARCHAR(8) NOT NULL,
-  `brgyname` VARCHAR(80) NULL,
+  `brgyname` VARCHAR(80) NULL DEFAULT NULL,
   `revno` INT UNSIGNED NOT NULL DEFAULT '1',
   PRIMARY KEY (`brgycode`))
-ENGINE = InnoDB;
+ENGINE = InnoDB
+DEFAULT CHARACTER SET = utf8mb4
+COLLATE = utf8mb4_0900_ai_ci;
 
 
 -- -----------------------------------------------------
@@ -260263,34 +260278,10 @@ CREATE TABLE IF NOT EXISTS `G09_lrtops`.`station` (
   INDEX `fk_station_refbarangay1_idx` (`brgycode` ASC) VISIBLE,
   CONSTRAINT `fk_station_refbarangay1`
     FOREIGN KEY (`brgycode`)
-    REFERENCES `G09_lrtops`.`refbarangay` (`brgycode`)
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION)
+    REFERENCES `G09_lrtops`.`refbarangay` (`brgycode`))
 ENGINE = InnoDB
 DEFAULT CHARACTER SET = utf8mb4
 COLLATE = utf8mb4_0900_ai_ci;
-
-
--- -----------------------------------------------------
--- Table `G09_lrtops`.`refsource`
--- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `G09_lrtops`.`refsource` (
-  `source` VARCHAR(12) NOT NULL,
-  `sourcedes` VARCHAR(255) NULL DEFAULT NULL,
-  `revno` INT UNSIGNED NOT NULL DEFAULT '1',
-  PRIMARY KEY (`source`))
-ENGINE = InnoDB;
-
-
--- -----------------------------------------------------
--- Table `G09_lrtops`.`refinterval`
--- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `G09_lrtops`.`refinterval` (
-  `startat` DATETIME NOT NULL,
-  `endat` DATETIME NOT NULL,
-  `revno` INT UNSIGNED NOT NULL DEFAULT 1,
-  PRIMARY KEY (`startat`))
-ENGINE = InnoDB;
 
 
 -- -----------------------------------------------------
@@ -260307,22 +260298,63 @@ CREATE TABLE IF NOT EXISTS `G09_lrtops`.`gateflow` (
   `revno` INT UNSIGNED NOT NULL DEFAULT '1',
   PRIMARY KEY (`stncode`, `startat`),
   INDEX `fk_gateflow_refsource1_idx` (`source` ASC) VISIBLE,
-  INDEX `fk_gateflow_refinterval1_idx` (`startat` ASC) VISIBLE,
+  CONSTRAINT `fk_gateflow_refsource1`
+    FOREIGN KEY (`source`)
+    REFERENCES `G09_lrtops`.`refsource` (`source`),
   CONSTRAINT `gateflow_ibfk_1`
     FOREIGN KEY (`stncode`)
     REFERENCES `G09_lrtops`.`station` (`stncode`)
     ON DELETE RESTRICT
-    ON UPDATE RESTRICT,
-  CONSTRAINT `fk_gateflow_refsource1`
-    FOREIGN KEY (`source`)
-    REFERENCES `G09_lrtops`.`refsource` (`source`)
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION,
-  CONSTRAINT `fk_gateflow_refinterval1`
-    FOREIGN KEY (`startat`)
-    REFERENCES `G09_lrtops`.`refinterval` (`startat`)
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION)
+    ON UPDATE RESTRICT)
+ENGINE = InnoDB
+DEFAULT CHARACTER SET = utf8mb4
+COLLATE = utf8mb4_0900_ai_ci;
+
+
+-- -----------------------------------------------------
+-- Table `G09_lrtops`.`reftraintype`
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS `G09_lrtops`.`reftraintype` (
+  `traintyp` VARCHAR(12) NOT NULL,
+  `typedes` VARCHAR(255) NOT NULL,
+  `revno` INT UNSIGNED NOT NULL DEFAULT '1',
+  PRIMARY KEY (`traintyp`))
+ENGINE = InnoDB
+DEFAULT CHARACTER SET = utf8mb4
+COLLATE = utf8mb4_0900_ai_ci;
+
+
+-- -----------------------------------------------------
+-- Table `G09_lrtops`.`train`
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS `G09_lrtops`.`train` (
+  `trainno` VARCHAR(12) NOT NULL,
+  `label` VARCHAR(80) NOT NULL,
+  `traintyp` VARCHAR(12) NOT NULL,
+  `active` TINYINT UNSIGNED NOT NULL DEFAULT '1',
+  `revno` INT UNSIGNED NOT NULL DEFAULT '1',
+  PRIMARY KEY (`trainno`),
+  INDEX `fk_train_reftraintype1_idx` (`traintyp` ASC) VISIBLE,
+  CONSTRAINT `fk_train_reftraintype1`
+    FOREIGN KEY (`traintyp`)
+    REFERENCES `G09_lrtops`.`reftraintype` (`traintyp`))
+ENGINE = InnoDB
+DEFAULT CHARACTER SET = utf8mb4
+COLLATE = utf8mb4_0900_ai_ci;
+
+
+-- -----------------------------------------------------
+-- Table `G09_lrtops`.`passengertrain`
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS `G09_lrtops`.`passengertrain` (
+  `trainno` VARCHAR(12) NOT NULL,
+  `cars` SMALLINT UNSIGNED NULL DEFAULT NULL,
+  `paxcap` INT UNSIGNED NULL DEFAULT NULL,
+  `revno` INT UNSIGNED NOT NULL DEFAULT '1',
+  PRIMARY KEY (`trainno`),
+  CONSTRAINT `fk_passengertrain_train1`
+    FOREIGN KEY (`trainno`)
+    REFERENCES `G09_lrtops`.`train` (`trainno`))
 ENGINE = InnoDB
 DEFAULT CHARACTER SET = utf8mb4
 COLLATE = utf8mb4_0900_ai_ci;
@@ -260357,39 +260389,9 @@ COLLATE = utf8mb4_0900_ai_ci;
 -- -----------------------------------------------------
 CREATE TABLE IF NOT EXISTS `G09_lrtops`.`reftasktype` (
   `tasktype` VARCHAR(15) NOT NULL,
-  `taskdes` VARCHAR(255) NULL,
+  `taskdes` VARCHAR(255) NULL DEFAULT NULL,
   `revno` INT UNSIGNED NOT NULL DEFAULT '1',
   PRIMARY KEY (`tasktype`))
-ENGINE = InnoDB;
-
-
--- -----------------------------------------------------
--- Table `G09_lrtops`.`reftraintype`
--- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `G09_lrtops`.`reftraintype` (
-  `traintyp` VARCHAR(12) NOT NULL,
-  `typedes` VARCHAR(255) NOT NULL,
-  `revno` INT UNSIGNED NOT NULL DEFAULT '1',
-  PRIMARY KEY (`traintyp`))
-ENGINE = InnoDB;
-
-
--- -----------------------------------------------------
--- Table `G09_lrtops`.`train`
--- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `G09_lrtops`.`train` (
-  `trainno` VARCHAR(12) NOT NULL,
-  `label` VARCHAR(80) NOT NULL,
-  `traintyp` VARCHAR(12) NOT NULL,
-  `active` TINYINT UNSIGNED NOT NULL DEFAULT '1',
-  `revno` INT UNSIGNED NOT NULL DEFAULT '1',
-  PRIMARY KEY (`trainno`),
-  INDEX `fk_train_reftraintype1_idx` (`traintyp` ASC) VISIBLE,
-  CONSTRAINT `fk_train_reftraintype1`
-    FOREIGN KEY (`traintyp`)
-    REFERENCES `G09_lrtops`.`reftraintype` (`traintyp`)
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION)
 ENGINE = InnoDB
 DEFAULT CHARACTER SET = utf8mb4
 COLLATE = utf8mb4_0900_ai_ci;
@@ -260401,21 +260403,19 @@ COLLATE = utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS `G09_lrtops`.`servicetrain` (
   `trainno` VARCHAR(12) NOT NULL,
   `dutytype` VARCHAR(15) NOT NULL,
-  `loadton` DECIMAL(8,2) UNSIGNED NULL,
+  `loadton` DECIMAL(8,2) UNSIGNED NULL DEFAULT NULL,
   `revno` INT UNSIGNED NOT NULL DEFAULT '1',
   PRIMARY KEY (`trainno`),
   INDEX `fk_servicetrain_reftasktype1_idx` (`dutytype` ASC) VISIBLE,
   CONSTRAINT `fk_servicetrain_reftasktype1`
     FOREIGN KEY (`dutytype`)
-    REFERENCES `G09_lrtops`.`reftasktype` (`tasktype`)
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION,
+    REFERENCES `G09_lrtops`.`reftasktype` (`tasktype`),
   CONSTRAINT `fk_servicetrain_train1`
     FOREIGN KEY (`trainno`)
-    REFERENCES `G09_lrtops`.`train` (`trainno`)
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION)
-ENGINE = InnoDB;
+    REFERENCES `G09_lrtops`.`train` (`trainno`))
+ENGINE = InnoDB
+DEFAULT CHARACTER SET = utf8mb4
+COLLATE = utf8mb4_0900_ai_ci;
 
 
 -- -----------------------------------------------------
@@ -260432,18 +260432,15 @@ CREATE TABLE IF NOT EXISTS `G09_lrtops`.`servicetask` (
   PRIMARY KEY (`taskno`),
   INDEX `fk_servicetask_servicetrain1_idx` (`trainno` ASC) VISIBLE,
   INDEX `fk_servicetask_reftasktype1_idx` (`tasktype` ASC) VISIBLE,
-  CONSTRAINT `fk_servicetask_servicetrain1`
-    FOREIGN KEY (`trainno`)
-    REFERENCES `G09_lrtops`.`servicetrain` (`trainno`)
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION,
   CONSTRAINT `fk_servicetask_reftasktype1`
     FOREIGN KEY (`tasktype`)
-    REFERENCES `G09_lrtops`.`reftasktype` (`tasktype`)
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION)
+    REFERENCES `G09_lrtops`.`reftasktype` (`tasktype`),
+  CONSTRAINT `fk_servicetask_servicetrain1`
+    FOREIGN KEY (`trainno`)
+    REFERENCES `G09_lrtops`.`servicetrain` (`trainno`))
 ENGINE = InnoDB
-DEFAULT CHARACTER SET = utf8mb4;
+DEFAULT CHARACTER SET = utf8mb4
+COLLATE = utf8mb4_0900_ai_ci;
 
 
 -- -----------------------------------------------------
@@ -260476,26 +260473,10 @@ DEFAULT CHARACTER SET = utf8mb4
 COLLATE = utf8mb4_0900_ai_ci;
 
 
--- -----------------------------------------------------
--- Table `G09_lrtops`.`passengertrain`
--- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `G09_lrtops`.`passengertrain` (
-  `trainno` VARCHAR(45) NOT NULL,
-  `cars` SMALLINT UNSIGNED NULL,
-  `paxcap` INT UNSIGNED NULL,
-  `revno` INT UNSIGNED NOT NULL DEFAULT '1',
-  PRIMARY KEY (`trainno`),
-  CONSTRAINT `fk_passengertrain_train1`
-    FOREIGN KEY (`trainno`)
-    REFERENCES `G09_lrtops`.`train` (`trainno`)
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION)
-ENGINE = InnoDB;
-
-
 SET SQL_MODE=@OLD_SQL_MODE;
 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS;
 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS;
+
 
 
 
