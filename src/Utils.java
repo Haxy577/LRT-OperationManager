@@ -270,6 +270,14 @@ public class Utils {
             // get the input of the user indicating which record they want to select
             String prompt = "Enter the corresponding row_num of the record you want to select (Leave blank to return): ";
             int len = values.size();
+
+            // if no records were found, return
+            if (len < 1) {
+                displayError("No records found.");
+                identifier.setValue(null);
+                return;
+            }
+
             while (true) {
                 System.out.print(prompt);
                 String input = SCANNER.nextLine().trim();
@@ -632,7 +640,8 @@ public class Utils {
             return;
         }
         String msg = switch (type) {
-            case "REVISION" -> "Please try again, the record/table you are trying to update is outdated";
+            case "REVISION" -> "Please try again, the record/table you are trying to update/delete is outdated";
+            case "DELETE" -> "Please try again, the record you are trying to update/delete does not exist";
             default -> "Error";
         };
         displayError("Database Error: " + msg);
@@ -771,12 +780,7 @@ public class Utils {
             try (PreparedStatement del = c.prepareStatement(sql)) {
                 del.setObject(1, field.getValue(), field.getSqlType());
                 del.setInt(2, revno);
-
-                if (del.executeUpdate() == 0) {
-                    displayDatabaseError("REVISION", null);
-                    return false;
-                }
-                return true;
+                return del.executeUpdate() != 0;
             } catch (SQLException e) {
                 displayDatabaseError(null, e);
                 return false;
@@ -828,7 +832,6 @@ public class Utils {
         try (PreparedStatement ps = prepareStatement(c, sql, fields.toArray(new Field[0]))) {
             if (ps == null) return false;
             if (ps.executeUpdate() == 0) {
-                displayDatabaseError("REVISION", null);
                 return false;
             }
             return true;
@@ -845,7 +848,7 @@ public class Utils {
      * @param sql the SQL select query statement to obtain the values for each desired field
      * @param identifier the field to identify the record to be retrieved
      * @param fields the fields that would have their values updated based on the values of the current obtained record
-     * @return a copy of the field values obtained
+     * @return a copy of the field values obtained, empty if the record does not exist
      */
     public static Map<String, Object> loadValues(Connection c, String sql, Field identifier, Map<String, Field> fields) {
         try (PreparedStatement ps = c.prepareStatement(sql)){
@@ -854,7 +857,6 @@ public class Utils {
 
             try (ResultSet res = ps.executeQuery()) {
                 if (!res.next()) {
-                    Utils.displayInputError("NO_RECORD");
                     return new LinkedHashMap<>();
                 }
                 for (String k : fields.keySet()) {
