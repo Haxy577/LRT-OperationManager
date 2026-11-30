@@ -413,7 +413,7 @@ public class Member2 implements Application {
 
                 if (!Utils.doesRecordExist(c, "servicetask", field)) {
                     Utils.displayInputError("NO_RECORD");
-                    deleteTrain();
+                    deleteTask();
                     return;
                 }
 
