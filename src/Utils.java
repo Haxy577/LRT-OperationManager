@@ -4,8 +4,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 
-import javax.swing.plaf.TreeUI;
-
 /**
  * A collection of static helper methods
  *
@@ -177,6 +175,7 @@ public class Utils {
             int width = fields.get(f);
             int len = val.length();
             if (len > width) val = val.substring(0, width - 3) + "..."; // truncate string if longer that reserved width
+            len = val.length();
             row.append(val).append(" ".repeat(width - len)).append("|");
         } System.out.println(row);
     }
@@ -202,13 +201,18 @@ public class Utils {
             System.out.println(divider + "\n" + labels + "\n" + divider);
 
             // display resulting rows
-            while (result.next()) displayRow(result, fields);
+            int rows = 0;
+            while (result.next()) {
+                displayRow(result, fields);
+                rows++;
+            }
             System.out.println(divider);
+            if (rows < 1) displayError("No results found.");
         } catch (Exception e) {displayDatabaseError(null, e);}
     }
 
     public static void displaySqlResult(String title, ResultSet result) {
-        if (title == null) return;
+        if (title == null || result == null) return;
         try {
             ResultSetMetaData data = result.getMetaData();
             LinkedHashMap<String, Integer> fields = getFieldSizes(data, PADDING);
@@ -297,7 +301,7 @@ public class Utils {
     private static int findColumnIndex(ResultSetMetaData data, String name) throws SQLException {
         String col = name.substring(name.lastIndexOf('.') + 1);
         int count = data.getColumnCount();
-        for (int i = 1; i <= count; i++) if (data.getColumnLabel(i).equalsIgnoreCase(col)) return i;
+        for (int i = 1; i <= count; i++) if (data.getColumnLabel(i).replaceAll("[-_]", "").equalsIgnoreCase(col)) return i;
         for (int i = 1; i <= count; i++) if (data.getColumnName(i).equalsIgnoreCase(col)) return i;
         return -1;
     }
