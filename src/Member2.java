@@ -62,7 +62,10 @@ public class Member2 implements Application {
             else if (choice.contains("Edit")) updateTrain();
             else if (choice.contains("Delete")) deleteTrain();
             else if (choice.contains("Reset Selection")) selected = null;
-            else return;
+            else {
+                selected = null;
+                return;
+            }
         }
     }
 
@@ -82,19 +85,22 @@ public class Member2 implements Application {
             else if (choice.contains("Edit")) updateTask();
             else if (choice.contains("Delete")) deleteTask();
             else if (choice.contains("Reset Selection")) selected = null;
-            else return;
+            else {
+                selected = null;
+                return;
+            }
         }
     }
 
     private void generateReport() {
         String sql = "SELECT t.trainno AS Train_Reference, t.label AS Label, t.traintyp AS Train_Type, " +
                 "COUNT(c.callno) AS Call_Count, COUNT(DISTINCT p.stncode) AS Visited_Stations, MIN(c.arrat) AS Earliest, MAX(c.arrat) AS Latest " +
-                "FROM train t LEFT JOIN traincall c ON t.trainno = c.trainno AND c.arrat >= ? AND c.arrat <= ? LEFT JOIN platform p ON c.platno = p.platno ";
+                "FROM train t LEFT JOIN traincall c ON t.trainno = c.trainno AND c.arrat >= ? AND c.arrat < DATE_ADD(?, INTERVAL 1 DAY) LEFT JOIN platform p ON c.platno = p.platno ";
         String groupBy = "GROUP BY t.trainno";
         String tail = "ORDER BY Call_Count DESC, t.trainno ASC;";
         List<Filter> mandatory = List.of(
-                new Filter("c.arrat", "Start Date & Time", "DATETIME", ">=", false),
-                new Filter("c.arrat", "End Date & Time", "DATETIME", "<=", false)
+                new Filter("c.arrat", "Start Date", "DATE", ">=", false),
+                new Filter("c.arrat", "End Date", "DATE", "<", false)
         );
         List<Filter> optional = List.of(
                 new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "=", false),
@@ -106,7 +112,7 @@ public class Member2 implements Application {
             System.out.println("Report 2: Train Visit Participation by Member 2 - Richmond Salvador");
             System.out.println("Filters:");
             for (Filter f : mandatory) System.out.println(f.toString());
-            for (Filter f : optional) if (f.getValue() != null) System.out.println(f.toString());
+            for (Filter f : optional) if (f.getValue() != null) System.out.println(f);
             Utils.displaySqlResult("Train Visit Participation", res);
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
@@ -143,7 +149,7 @@ public class Member2 implements Application {
         List<Filter> filters = List.of(
                 new Filter("s.taskno", "Task Reference", "VARCHAR(16)", "LIKE", false),
                 new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "LIKE", false),
-                new Filter("s.taskdate", "Task Date", "DATE", "=", false),
+                new Filter("s.taskdate", "Task Date", "DATE PAST", "=", false),
                 new Filter("s.tasktype", "Task Type", "VARCHAR(15)", "SELECT ROW_NUMBER() OVER (ORDER BY tasktype ASC) AS row_num, tasktype AS Task_Type, taskdes AS Description FROM reftasktype", "=", false)
         );
         try (Connection c = Utils.getSqlConnection()){
@@ -218,8 +224,19 @@ public class Member2 implements Application {
                     case "Confirm" -> {
                         if (!Utils.checkAllFields(active)) continue;
                         boolean hasTypeChange = !originalValues.get("Train Type").toString().equalsIgnoreCase(type);
-                        saveTrainUpdate(c, fields, hasTypeChange);
-                        return;
+                        if (saveTrainUpdate(c, fields, hasTypeChange)) {
+                            selected = null;
+                            return;
+                        } else {
+                            if (!Utils.doesRecordExist(c, "train", ref)) {
+                                Utils.displayDatabaseError("DELETE", null);
+                                selected = null;
+                                return;
+                            } else {
+                                Utils.displayDatabaseError("REVISION", null);
+                                originalValues = Utils.loadValues(c, selectSql, ref, fields);
+                            }
+                        }
                     }
                     default -> {
                         String key = choice.substring(0, choice.indexOf("->")).trim();
@@ -237,7 +254,7 @@ public class Member2 implements Application {
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
 
-    private void saveTrainUpdate(Connection c, Map<String, Field> fields, boolean hasTypeChange) {
+    private boolean saveTrainUpdate(Connection c, Map<String, Field> fields, boolean hasTypeChange) {
         String mainUpdate = "UPDATE train SET label = ?, traintyp = ?, active = ?, revno = revno + 1 WHERE revno = ? AND trainno = ?;";
         Field ref = fields.get("Train Reference");
         String type = fields.get("Train Type").getValue().toString();
@@ -245,7 +262,7 @@ public class Member2 implements Application {
             c.setAutoCommit(false);
             List<Field> mainValues = List.of(fields.get("Train Label"), fields.get("Train Type"), fields.get("Train Activation"), fields.get("Revision"), ref);
             boolean main = Utils.modifyTable(c, mainUpdate, mainValues);
-            boolean sub = true, del = true;
+            boolean sub = false, del = true;
 
             if (main && "Passenger".equalsIgnoreCase(type)) {
                 List<Field> subValues = List.of(fields.get("Number of Cars"), fields.get("Passenger Capacity"), fields.get("Revision"), ref);
@@ -255,7 +272,7 @@ public class Member2 implements Application {
                     Utils.modifyTable(c, insert, subValues);
                 }
                 String subUpdate = "UPDATE passengertrain SET cars = ?, paxcap = ?, revno = revno + 1 WHERE revno = ? AND trainno = ?;";
-                sub = Utils.modifyTable(c, subUpdate, subValues);
+                if (del) sub = Utils.modifyTable(c, subUpdate, subValues);
             } else if (main && "Service".equalsIgnoreCase(type)) {
                 List<Field> subValues = List.of(fields.get("Duty Type"), fields.get("Load Capacity"), fields.get("Revision"), fields.get("Train Reference"));
                 if (hasTypeChange) {
@@ -264,21 +281,22 @@ public class Member2 implements Application {
                     Utils.modifyTable(c, insert, subValues);
                 }
                 String subUpdate = "UPDATE servicetrain SET dutytype = ?, loadton = ?, revno = revno + 1 WHERE revno = ? AND trainno = ?;";
-                sub = Utils.modifyTable(c, subUpdate, subValues);
+                if (del) sub = Utils.modifyTable(c, subUpdate, subValues);
             }
 
-            if (main && sub && del) {
+            if (main && sub) {
                 c.commit();
                 Utils.displaySuccess(String.format("%s has been successfully updated!", ref.getValue()));
-            }
-            else c.rollback();
+                return true;
+            } else c.rollback();
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
+        return false;
     }
 
     private void updateTask() {
         Map<String, Field> fields = new LinkedHashMap<>();
         // Add modifiable fields
-        fields.put("Task Date", new Field("taskdate", "Task Date", "DATE"));
+        fields.put("Task Date", new Field("taskdate", "Task Date", "DATE PAST"));
         fields.put("Task Type", new Field("tasktype", "Task Type", "VARCHAR(15)"));
         fields.put("Duration in Hours", new Field("hours", "Duration in Hours", "DECIMAL(8,2) UNSIGNED"));
         fields.put("Details", new Field("details", "Details", "VARCHAR(255)"));
@@ -320,14 +338,23 @@ public class Member2 implements Application {
                             c.setAutoCommit(false);
 
                             boolean res = Utils.modifyTable(c, update, new ArrayList<>(fields.values()));
-                            if (!res) c.rollback();
+                            if (!res) {
+                                c.rollback();
+                                // get the updated record
+                                originalValues = Utils.loadValues(c, selectSql, ref, fields);
+                                if (!originalValues.isEmpty()) Utils.displayDatabaseError("REVISION", null);
+                                else {
+                                    Utils.displayDatabaseError("DELETE", null);
+                                    selected = null;
+                                    return;
+                                }
+                            }
                             else {
                                 c.commit();
                                 Utils.displaySuccess(String.format("%s has been successfully updated!", fields.get("Task Reference").getValue()));
                                 return;
                             }
                         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
-                        return;
                     }
                     default -> {
                         String key = choice.substring(0, choice.indexOf("->")).trim();
@@ -350,13 +377,10 @@ public class Member2 implements Application {
                     if (choice == null) return;
                     ref.setValue(choice);
                 } else ref.setValue(selected.getValue());
-
-                if (!Utils.doesRecordExist(c, "train", ref)) {
-                    Utils.displayInputError("NO_RECORD");
-                    deleteTrain();
-                    return;
-                }
-
+                if (Utils.doesRecordExist(c, "train", ref)) break;
+                Utils.displayInputError("NO_RECORD");
+            }
+            while (true) {
                 // show the record to be deleted
                 String sql = "SELECT t.trainno AS Train_Reference, t.label AS Label, t.traintyp AS Train_Type, " +
                         "p.cars AS Car_Count, p.paxcap AS Passenger_Capacity, " +
@@ -376,21 +400,34 @@ public class Member2 implements Application {
 
                 boolean sub = false;
 
+                // check dependencies
+                if (Utils.doesRecordExist(c, "traincall", ref) || Utils.doesRecordExist(c, "servicetask", ref)) {
+                    Utils.displayInputError("DELETE");
+                    return;
+                }
+
                 if (Utils.doesRecordExist(c, "passengertrain", ref)) {
                     sub = Utils.safeDeleteRecord(c, "passengertrain", null, ref);
                 } else if (Utils.doesRecordExist(c, "servicetrain", ref)) {
-                    sub = Utils.safeDeleteRecord(c, "servicetrain", new String[] {"servicetask"}, ref);
+                    sub = Utils.safeDeleteRecord(c, "servicetrain", null, ref);
                 } else sub = true;
 
                 boolean main = false;
-                if (sub) main = Utils.safeDeleteRecord(c, "train", new String[] {"traincall"}, ref); // only try to delete once child records are deleted
+                if (sub) main = Utils.safeDeleteRecord(c, "train", null, ref); // only try to delete once child records are deleted
 
-                if (main && sub) {
+                if (main) {
                     c.commit();
                     selected = null;
                     Utils.displaySuccess(String.format("%s has been successfully deleted!", ref.getValue()));
                     return;
-                } else c.rollback();
+                } else {
+                    c.rollback();
+                    if (!Utils.doesRecordExist(c, "train", ref) && !Utils.doesRecordExist(c, "servicetrain", ref) && !Utils.doesRecordExist(c, "passengertrain", ref)) {
+                        Utils.displayDatabaseError("DELETE", null);
+                        selected = null;
+                        return;
+                    } else Utils.displayDatabaseError("REVISION", null);
+                }
             }
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
@@ -410,13 +447,10 @@ public class Member2 implements Application {
                     if (choice == null) return;
                     field.setValue(choice);
                 } else field.setValue(selected.getValue());
-
-                if (!Utils.doesRecordExist(c, "servicetask", field)) {
-                    Utils.displayInputError("NO_RECORD");
-                    deleteTask();
-                    return;
-                }
-
+                if (Utils.doesRecordExist(c, "servicetask", field)) break;
+                Utils.displayInputError("NO_RECORD");
+            }
+            while (true) {
                 // show the task to be deleted
                 try (PreparedStatement ps = Utils.prepareStatement(c, sql, new Field[]{field})) {
                     Utils.displaySqlResult(ps.executeQuery());
@@ -432,7 +466,14 @@ public class Member2 implements Application {
                     selected = null;
                     Utils.displaySuccess(String.format("%s has been successfully deleted!", field.getValue()));
                     return;
-                } else c.rollback();
+                } else {
+                    c.rollback();
+                    if (!Utils.doesRecordExist(c, "servicetask", field)) {
+                        Utils.displayDatabaseError("DELETE", null);
+                        selected = null;
+                        return;
+                    } else Utils.displayDatabaseError("REVISION", null);
+                }
             }
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
@@ -477,8 +518,7 @@ public class Member2 implements Application {
                     case "Reset" -> {for (Field f : fields.values()) f.setValue(null);}
                     case "Confirm" -> {
                         if (!Utils.checkAllFields(active)) continue;
-                        saveTrainRecord(c, new ArrayList<>(fields.values()));
-                        return;
+                        if (saveTrainRecord(c, new ArrayList<>(fields.values()))) return;
                     }
                     default -> {
                         String key = choice.substring(0, choice.indexOf("->")).trim();
@@ -524,7 +564,7 @@ public class Member2 implements Application {
         }
     }
 
-    private void saveTrainRecord (Connection c, List<Field> fields) {
+    private boolean saveTrainRecord (Connection c, List<Field> fields) {
         final String sqlTrain = "INSERT INTO train (trainno, label, traintyp, active, revno) VALUES (?, ?, ?, 1, 1);";
         final String sqlPassenger = "INSERT INTO passengertrain (trainno, cars, paxcap, revno) VALUES (?, ?, ?, 1);";
         final String sqlService = "INSERT INTO servicetrain (trainno, dutytype, loadton, revno) VALUES (?, ?, ?, 1);";
@@ -561,9 +601,14 @@ public class Member2 implements Application {
             if (main && sub) {
                 c.commit();
                 Utils.displaySuccess(String.format("%s has been successfully created!", Field.searchByName("trainno", fields).getValue()));
+                return true;
             }
-            else c.rollback();
+            else {
+                c.rollback();
+                return false;
+            }
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
+        return false;
     }
 
     private void createTask() {
@@ -588,6 +633,24 @@ public class Member2 implements Application {
                     case "Confirm" -> {
                         if (!Utils.checkAllFields(new ArrayList<>(fields.values()))) continue;
                         c.setAutoCommit(false);
+
+                        // check if train is still eligible
+                        String train = "SELECT active FROM train WHERE trainno = ?";
+                        Field trainNo = fields.get("Train Reference");
+                        try (PreparedStatement ps = c.prepareStatement(train)) {
+                            ps.setObject(1, trainNo.getValue(), trainNo.getSqlType());
+                            ResultSet rs = ps.executeQuery();
+                            if (!rs.next()) {
+                                Utils.displayError("Please try again, the train inputted does not exists anymore");
+                                fields.get("Train Reference").setValue(null);
+                                continue;
+                            }
+                            else if (!rs.getBoolean(1)) {
+                                Utils.displayError("Please try again, the train is no longer active");
+                                fields.get("Train Reference").setValue(null);
+                                continue;
+                            }
+                        }
 
                         boolean res = Utils.modifyTable(c, sql, new ArrayList<>(fields.values()));
                         if (res) {

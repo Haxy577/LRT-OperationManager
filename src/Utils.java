@@ -1,10 +1,9 @@
+import java.math.BigDecimal;
 import java.sql.*;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
-
-import javax.swing.plaf.TreeUI;
 
 /**
  * A collection of static helper methods
@@ -177,6 +176,7 @@ public class Utils {
             int width = fields.get(f);
             int len = val.length();
             if (len > width) val = val.substring(0, width - 3) + "..."; // truncate string if longer that reserved width
+            len = val.length();
             row.append(val).append(" ".repeat(width - len)).append("|");
         } System.out.println(row);
     }
@@ -202,13 +202,18 @@ public class Utils {
             System.out.println(divider + "\n" + labels + "\n" + divider);
 
             // display resulting rows
-            while (result.next()) displayRow(result, fields);
+            int rows = 0;
+            while (result.next()) {
+                displayRow(result, fields);
+                rows++;
+            }
             System.out.println(divider);
+            if (rows < 1) displayError("No results found.");
         } catch (Exception e) {displayDatabaseError(null, e);}
     }
 
     public static void displaySqlResult(String title, ResultSet result) {
-        if (title == null) return;
+        if (title == null || result == null) return;
         try {
             ResultSetMetaData data = result.getMetaData();
             LinkedHashMap<String, Integer> fields = getFieldSizes(data, PADDING);
@@ -265,6 +270,14 @@ public class Utils {
             // get the input of the user indicating which record they want to select
             String prompt = "Enter the corresponding row_num of the record you want to select (Leave blank to return): ";
             int len = values.size();
+
+            // if no records were found, return
+            if (len < 1) {
+                displayError("No records found.");
+                identifier.setValue(null);
+                return;
+            }
+
             while (true) {
                 System.out.print(prompt);
                 String input = SCANNER.nextLine().trim();
@@ -295,9 +308,9 @@ public class Utils {
      * @throws SQLException if the metadata cannot be read
      */
     private static int findColumnIndex(ResultSetMetaData data, String name) throws SQLException {
-        String col = name.substring(name.lastIndexOf('.') + 1);
+        String col = name.substring(name.lastIndexOf('.') + 1).replaceAll("[-_]", "");
         int count = data.getColumnCount();
-        for (int i = 1; i <= count; i++) if (data.getColumnLabel(i).equalsIgnoreCase(col)) return i;
+        for (int i = 1; i <= count; i++) if (data.getColumnLabel(i).replaceAll("[-_]", "").equalsIgnoreCase(col)) return i;
         for (int i = 1; i <= count; i++) if (data.getColumnName(i).equalsIgnoreCase(col)) return i;
         return -1;
     }
@@ -351,6 +364,7 @@ public class Utils {
                 case "Confirm" -> {
                     // make sure there are no null values in mandatory filters
                     if (mandatory != null && !checkAllFields(new ArrayList<>(mandatory))) continue;
+                    if (!checkRanges(filters)) continue;
 
                     List<Filter> configured = new ArrayList<>();
                     // add filters before the having clause
@@ -388,6 +402,29 @@ public class Utils {
                 }
             }
         }
+    }
+
+    /**
+     * Checks all filters with a pair of operator ranges (e.g., f1 = "<" f2 = ">"). It would check if the lower-bound
+     * filter (i.e., has the operator containing ">") comes before the upper-bound filter (i.e., has the operator containing "<").
+     *
+     * @param filters the list of filters
+     * @return true if all filters are valid, false otherwise
+     */
+    public static boolean checkRanges(List<Filter> filters) {
+        for (Filter lo : filters) {
+            if (lo.getValue() == null || !lo.getOperator().contains(">")) continue;
+            for (Filter hi : filters) {
+                if (hi == lo || hi.getValue() == null || !hi.getOperator().contains("<") || !lo.getName().equalsIgnoreCase(hi.getName())) continue;
+                Object a = lo.getValue(), b = hi.getValue();
+                if (a instanceof Comparable && a.getClass().equals(b.getClass())) {
+                    if (((Comparable) a).compareTo(b) > 0) {
+                        displayError(String.format("Invalid input: %s must come before %s", lo.getLabel(), hi.getLabel()));
+                        return false;
+                    }
+                }
+            }
+        } return true;
     }
 
     /**
@@ -518,7 +555,7 @@ public class Utils {
                 else if (type.contains("SMALLINT")) {
                     if ((isUnsigned && val <= 65535) || (!isUnsigned && val >= -32768 && val <= 32767)) return (int) val;
                 }
-                else if ((isUnsigned && val <= 4294967295L) || (!isUnsigned && val >= -2147483648 && val <= 2147483647)) return Integer.parseInt(input);
+                else if ((isUnsigned && val <= 4294967295L) || (!isUnsigned && val >= -2147483648 && val <= 2147483647)) return val;
                 displayInputError("OVERFLOW");
                 return null;
             }
@@ -554,7 +591,7 @@ public class Utils {
                     displayInputError("PRECISION");
                     return null;
                 }
-                return Double.parseDouble(input);
+                return new BigDecimal(input);
             } else
                 return null;
         } catch (Exception e) {
@@ -603,7 +640,8 @@ public class Utils {
             return;
         }
         String msg = switch (type) {
-            case "REVISION" -> "Please try again, the record/table you are trying to update is outdated";
+            case "REVISION" -> "Please try again, the record/table you are trying to update/delete is outdated";
+            case "DELETE" -> "Please try again, the record you are trying to update/delete does not exist anymore";
             default -> "Error";
         };
         displayError("Database Error: " + msg);
@@ -742,12 +780,7 @@ public class Utils {
             try (PreparedStatement del = c.prepareStatement(sql)) {
                 del.setObject(1, field.getValue(), field.getSqlType());
                 del.setInt(2, revno);
-
-                if (del.executeUpdate() == 0) {
-                    displayDatabaseError("REVISION", null);
-                    return false;
-                }
-                return true;
+                return del.executeUpdate() != 0;
             } catch (SQLException e) {
                 displayDatabaseError(null, e);
                 return false;
@@ -799,7 +832,6 @@ public class Utils {
         try (PreparedStatement ps = prepareStatement(c, sql, fields.toArray(new Field[0]))) {
             if (ps == null) return false;
             if (ps.executeUpdate() == 0) {
-                displayDatabaseError("REVISION", null);
                 return false;
             }
             return true;
@@ -816,7 +848,7 @@ public class Utils {
      * @param sql the SQL select query statement to obtain the values for each desired field
      * @param identifier the field to identify the record to be retrieved
      * @param fields the fields that would have their values updated based on the values of the current obtained record
-     * @return a copy of the field values obtained
+     * @return a copy of the field values obtained, empty if the record does not exist
      */
     public static Map<String, Object> loadValues(Connection c, String sql, Field identifier, Map<String, Field> fields) {
         try (PreparedStatement ps = c.prepareStatement(sql)){
@@ -825,7 +857,6 @@ public class Utils {
 
             try (ResultSet res = ps.executeQuery()) {
                 if (!res.next()) {
-                    Utils.displayInputError("NO_RECORD");
                     return new LinkedHashMap<>();
                 }
                 for (String k : fields.keySet()) {
