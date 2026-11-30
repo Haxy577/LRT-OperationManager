@@ -87,19 +87,19 @@ public class Member2 implements Application {
     }
 
     private void generateReport() {
-        String sql = "SELECT t.trainno, t.label, t.traintyp, " +
-                "COUNT(c.callno) AS callcount, COUNT(DISTINCT p.stncode) AS visitedstation, MIN(c.arrat) AS earliest, MAX(c.arrat) AS latest " +
+        String sql = "SELECT t.trainno AS Train_Reference, t.label AS Label, t.traintyp AS Train_Type, " +
+                "COUNT(c.callno) AS Call_Count, COUNT(DISTINCT p.stncode) AS Visited_Stations, MIN(c.arrat) AS Earliest, MAX(c.arrat) AS Latest " +
                 "FROM train t LEFT JOIN traincall c ON t.trainno = c.trainno AND c.arrat >= ? AND c.arrat <= ? LEFT JOIN platform p ON c.platno = p.platno ";
         String groupBy = "GROUP BY t.trainno";
-        String tail = "ORDER BY callcount DESC, t.trainno ASC;";
+        String tail = "ORDER BY Call_Count DESC, t.trainno ASC;";
         List<Filter> mandatory = List.of(
                 new Filter("c.arrat", "Start Date & Time", "DATETIME", ">=", false),
                 new Filter("c.arrat", "End Date & Time", "DATETIME", "<=", false)
         );
         List<Filter> optional = List.of(
-                new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "LIKE", false),
-                new Filter("t.traintyp", "Train Type", "VARCHAR(12)", "SELECT ROW_NUMBER() OVER (ORDER BY traintyp ASC) AS row_num, traintyp, typedes FROM reftraintype", "=", false),
-                new Filter("callcount", "Minimum Call Count", "INT UNSIGNED", ">=", true)
+                new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "=", false),
+                new Filter("t.traintyp", "Train Type", "VARCHAR(12)", "SELECT ROW_NUMBER() OVER (ORDER BY traintyp ASC) AS row_num, traintyp AS Train_Type, typedes AS Description FROM reftraintype", "=", false),
+                new Filter("Call_Count", "Minimum Call Count", "INT UNSIGNED", ">=", true)
         );
         try (Connection c = Utils.getSqlConnection()){
             ResultSet res  = Utils.sqlSearch(c, sql, groupBy, tail, mandatory, optional);
@@ -107,22 +107,24 @@ public class Member2 implements Application {
             System.out.println("Filters:");
             for (Filter f : mandatory) System.out.println(f.toString());
             for (Filter f : optional) if (f.getValue() != null) System.out.println(f.toString());
-            Utils.displaySqlResult(res);
+            Utils.displaySqlResult("Train Visit Participation", res);
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
 
     private void searchTrain() {
         String sql = "SELECT ROW_NUMBER() OVER (ORDER BY t.trainno ASC) row_num, " +
-                "t.trainno, t.label, t.traintyp, p.cars, p.paxcap, s.dutytype, s.loadton, if(t.active = 1, 'Active', 'Inactive') AS active " +
+                "t.trainno AS Train_Reference, t.label AS Label, t.traintyp AS Train_Type, " +
+                "p.cars AS Car_Count, p.paxcap AS Passenger_Capacity, " +
+                "s.dutytype AS Duty_Type, s.loadton AS Payload_Capacity, if(t.active = 1, 'Active', 'Inactive') AS Active " +
                 "FROM train t LEFT JOIN passengertrain p ON t.trainno = p.trainno " +
                 "LEFT JOIN servicetrain s ON t.trainno = s.trainno ";
         String tail = "ORDER BY t.trainno ASC;";
         List<Filter> filters = List.of(
                 new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "LIKE", false),
                 new Filter("t.label", "Train Label", "VARCHAR(80)", "LIKE", false),
-                new Filter("t.traintyp", "Train Type", "VARCHAR(12)", "SELECT ROW_NUMBER() OVER (ORDER BY traintyp ASC) AS row_num, traintyp, typedes FROM reftraintype", "=", false),
+                new Filter("t.traintyp", "Train Type", "VARCHAR(12)", "SELECT ROW_NUMBER() OVER (ORDER BY traintyp ASC) AS row_num, traintyp AS Train_Type, typedes AS Description FROM reftraintype", "=", false),
                 new Filter("t.active", "Train Activation Status", "TINYINT", new String[]{"1", "0"}, "=", false),
-                new Filter("s.dutytype", "Train Duty Type", "VARCHAR(15)", "SELECT ROW_NUMBER() OVER (ORDER BY tasktype ASC) AS row_num, tasktype AS dutytype, taskdes FROM reftasktype", "=", false)
+                new Filter("s.dutytype", "Train Duty Type", "VARCHAR(15)", "SELECT ROW_NUMBER() OVER (ORDER BY tasktype ASC) AS row_num, tasktype AS Duty_Type, taskdes AS Description FROM reftasktype", "=", false)
         );
         try (Connection c = Utils.getSqlConnection()){
             ResultSet res = Utils.sqlSearch(c, sql, null, tail, null, filters);
@@ -134,14 +136,15 @@ public class Member2 implements Application {
 
     private void searchTask() {
         String sql = "SELECT ROW_NUMBER() OVER (ORDER BY s.taskno ASC) row_num, " +
-                "s.taskno, s.taskdate, s.tasktype, s.hours, t.trainno, t.dutytype, t.loadton, s.details " +
+                "s.taskno AS Task_Reference, s.taskdate AS Task_Date, s.tasktype AS Task_Type, s.hours AS Duration, " +
+                "t.trainno AS Train_Reference, t.dutytype AS Duty_Type, t.loadton AS Payload_Capacity, s.details AS Details " +
                 "FROM servicetask s JOIN servicetrain t ON s.trainno = t.trainno WHERE 1=1 ";
         String tail = "ORDER BY s.taskno ASC;";
         List<Filter> filters = List.of(
                 new Filter("s.taskno", "Task Reference", "VARCHAR(16)", "LIKE", false),
                 new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "LIKE", false),
                 new Filter("s.taskdate", "Task Date", "DATE", "=", false),
-                new Filter("s.tasktype", "Task Type", "VARCHAR(15)", "SELECT ROW_NUMBER() OVER (ORDER BY tasktype ASC) AS row_num, tasktype, taskdes FROM reftasktype", "=", false)
+                new Filter("s.tasktype", "Task Type", "VARCHAR(15)", "SELECT ROW_NUMBER() OVER (ORDER BY tasktype ASC) AS row_num, tasktype AS Task_Type, taskdes AS Description FROM reftasktype", "=", false)
         );
         try (Connection c = Utils.getSqlConnection()){
             ResultSet res = Utils.sqlSearch(c, sql, null, tail, null, filters);
@@ -234,7 +237,7 @@ public class Member2 implements Application {
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
 
-    private boolean saveTrainUpdate(Connection c, Map<String, Field> fields, boolean hasTypeChange) {
+    private void saveTrainUpdate(Connection c, Map<String, Field> fields, boolean hasTypeChange) {
         String mainUpdate = "UPDATE train SET label = ?, traintyp = ?, active = ?, revno = revno + 1 WHERE revno = ? AND trainno = ?;";
         Field ref = fields.get("Train Reference");
         String type = fields.get("Train Type").getValue().toString();
@@ -267,12 +270,9 @@ public class Member2 implements Application {
             if (main && sub && del) {
                 c.commit();
                 Utils.displaySuccess(String.format("%s has been successfully updated!", ref.getValue()));
-                return true;
             }
             else c.rollback();
-            return false;
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
-        return false;
     }
 
     private void updateTask() {
@@ -358,7 +358,9 @@ public class Member2 implements Application {
                 }
 
                 // show the record to be deleted
-                String sql = "SELECT t.trainno, t.label, t.traintyp, p.cars, p.paxcap, s.dutytype, s.loadton, if(t.active = 1, 'Active', 'Inactive') AS active " +
+                String sql = "SELECT t.trainno AS Train_Reference, t.label AS Label, t.traintyp AS Train_Type, " +
+                        "p.cars AS Car_Count, p.paxcap AS Passenger_Capacity, " +
+                        "s.dutytype AS Duty_Type, s.loadton AS Payload_Capacity, if(t.active = 1, 'Active', 'Inactive') AS Active " +
                         "FROM train t LEFT JOIN passengertrain p ON t.trainno = p.trainno " +
                         "LEFT JOIN servicetrain s ON t.trainno = s.trainno " +
                         "WHERE t.trainno = ?;";
@@ -396,7 +398,8 @@ public class Member2 implements Application {
     private void deleteTask() {
         String prompt = "Input the Task Reference of the record you wish to delete (blank to return): ";
         Field field = new Field("taskno", "Task Reference", "VARCHAR(16)");
-        String sql = "SELECT s.taskno, s.taskdate, s.tasktype, s.hours, t.trainno, t.dutytype, t.loadton, s.details " +
+        String sql = "SELECT s.taskno AS Task_Reference, s.taskdate AS Task_Date, s.tasktype AS Task_Type, s.hours AS Duration, " +
+                "t.trainno AS Train_Reference, t.dutytype AS Duty_Type, t.loadton AS Payload_Capacity, s.details AS Details " +
                 "FROM servicetask s JOIN servicetrain t ON s.trainno = t.trainno WHERE s.taskno = ?;";
 
         try (Connection c = Utils.getSqlConnection()) {
@@ -497,13 +500,13 @@ public class Member2 implements Application {
                 }
             }
             case "traintyp" -> {
-                String sql = "SELECT ROW_NUMBER() OVER (ORDER BY traintyp ASC) AS row_num, traintyp, typedes FROM reftraintype";
+                String sql = "SELECT ROW_NUMBER() OVER (ORDER BY traintyp ASC) AS row_num, traintyp AS Train_Type, typedes AS Description FROM reftraintype";
                 try (ResultSet res = c.prepareStatement(sql).executeQuery()) {
                     Utils.retrieveRecordMenu(res, field);
                 } catch (Exception e) {Utils.displayDatabaseError(null, e);}
             }
             case "dutytype" -> {
-                String sql = "SELECT ROW_NUMBER() OVER (ORDER BY tasktype ASC) AS row_num, tasktype AS dutytype, taskdes FROM reftasktype";
+                String sql = "SELECT ROW_NUMBER() OVER (ORDER BY tasktype ASC) AS row_num, tasktype AS Duty_Type, taskdes AS Description FROM reftasktype";
                 try (ResultSet res = c.prepareStatement(sql).executeQuery()) {
                     Utils.retrieveRecordMenu(res, field);
                 } catch (Exception e) {Utils.displayDatabaseError(null, e);}
@@ -613,13 +616,13 @@ public class Member2 implements Application {
                 }
             }
             case "trainno" -> {
-                String sql = "SELECT ROW_NUMBER() OVER (ORDER BY s.trainno ASC) AS row_num, s.trainno, s.dutytype, s.loadton FROM servicetrain s JOIN train t ON s.trainno = t.trainno WHERE t.active = 1;";
+                String sql = "SELECT ROW_NUMBER() OVER (ORDER BY s.trainno ASC) AS row_num, s.trainno AS Train_Reference, s.dutytype AS Duty_Type, s.loadton AS Payload_Capacity FROM servicetrain s JOIN train t ON s.trainno = t.trainno WHERE t.active = 1;";
                 try (ResultSet res = c.prepareStatement(sql).executeQuery()) {
                     Utils.retrieveRecordMenu(res, field);
                 } catch (Exception e) {Utils.displayDatabaseError(null, e);}
             }
             case "tasktype" -> {
-                String sql = "SELECT ROW_NUMBER() OVER (ORDER BY tasktype ASC) AS row_num, tasktype, taskdes FROM reftasktype";
+                String sql = "SELECT ROW_NUMBER() OVER (ORDER BY tasktype ASC) AS row_num, tasktype AS Task_Type, taskdes AS Description FROM reftasktype";
                 try (ResultSet res = c.prepareStatement(sql).executeQuery()) {
                     Utils.retrieveRecordMenu(res, field);
                 } catch (Exception e) {Utils.displayDatabaseError(null, e);}

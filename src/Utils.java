@@ -215,13 +215,13 @@ public class Utils {
             int len = 1;
             for (String s : fields.keySet()) len += fields.get(s) + 1;
 
-            System.out.println("-".repeat(len));
             int inner = len - 2;
+            System.out.println("+" + "-".repeat(inner) + "+");
             title = title.length() > inner ? title.substring(0, inner - 3) + "..." : title; // truncate
             int space = inner - title.length();
             int left = space / 2;
             int right = space - left;
-            System.out.println("|" + " ".repeat(left) + title + " ".repeat(right) + "|");
+            System.out.println("|" + " ".repeat(left) + BOLD + title + RESET + " ".repeat(right) + "|");
             displaySqlResult(result);
         } catch (Exception e) {displayDatabaseError(null, e);}
     }
