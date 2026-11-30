@@ -377,12 +377,10 @@ public class Member2 implements Application {
                     if (choice == null) return;
                     ref.setValue(choice);
                 } else ref.setValue(selected.getValue());
-
-                if (!Utils.doesRecordExist(c, "train", ref)) {
-                    Utils.displayInputError("NO_RECORD");
-                    continue;
-                }
-
+                if (Utils.doesRecordExist(c, "train", ref)) break;
+                Utils.displayInputError("NO_RECORD");
+            }
+            while (true) {
                 // show the record to be deleted
                 String sql = "SELECT t.trainno AS Train_Reference, t.label AS Label, t.traintyp AS Train_Type, " +
                         "p.cars AS Car_Count, p.paxcap AS Passenger_Capacity, " +
@@ -411,12 +409,19 @@ public class Member2 implements Application {
                 boolean main = false;
                 if (sub) main = Utils.safeDeleteRecord(c, "train", new String[] {"traincall"}, ref); // only try to delete once child records are deleted
 
-                if (main && sub) {
+                if (main) {
                     c.commit();
                     selected = null;
                     Utils.displaySuccess(String.format("%s has been successfully deleted!", ref.getValue()));
                     return;
-                } else c.rollback();
+                } else {
+                    c.rollback();
+                    if (!Utils.doesRecordExist(c, "train", ref) && !Utils.doesRecordExist(c, "servicetrain", ref) && !Utils.doesRecordExist(c, "passengertrain", ref)) {
+                        Utils.displayDatabaseError("DELETE", null);
+                        selected = null;
+                        return;
+                    } else Utils.displayDatabaseError("REVISION", null);
+                }
             }
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
@@ -430,7 +435,6 @@ public class Member2 implements Application {
 
         try (Connection c = Utils.getSqlConnection()) {
             c.setAutoCommit(false);
-
             while (true) {
                 if (selected == null) {
                     Object choice = Utils.getInput(prompt, field.getType());
