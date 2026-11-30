@@ -245,12 +245,20 @@ public class Utils {
             // display result field labels
             System.out.println("\n" + divider + "\n" + labels + "\n" + divider);
 
+            // locate the identifier's column
+            int idCol = findColumnIndex(data, identifier.getName());
+            if (idCol == -1) {
+                displayError("Identifier '" + identifier.getName() + "' not found in result.");
+                identifier.setValue(null);
+                return;
+            }
+
             // store the identifier in a list
             List<Object> values = new ArrayList<>();
 
             // display and store the resulting rows
             while (res.next()) {
-                values.add(res.getObject(identifier.getName()));
+                values.add(res.getObject(idCol));
                 displayRow(res, fields);
             } System.out.println(divider);
 
@@ -275,6 +283,23 @@ public class Utils {
                 System.out.println(RED + "Please enter an integer between 1 to " + len + "!" + RESET);
             }
         } catch (Exception e) {displayDatabaseError(null, e);}
+    }
+
+    /**
+     * Finds the column index of the specified name in the result set metadata. It first matches against the
+     * column labels (aliases), then falls back to the actual underlying column names. Any table alias prefix is ignored.
+     *
+     * @param data the metadata of the result set
+     * @param name the column label or actual field name
+     * @return the index of the specified column
+     * @throws SQLException if the metadata cannot be read
+     */
+    private static int findColumnIndex(ResultSetMetaData data, String name) throws SQLException {
+        String col = name.substring(name.lastIndexOf('.') + 1);
+        int count = data.getColumnCount();
+        for (int i = 1; i <= count; i++) if (data.getColumnLabel(i).equalsIgnoreCase(col)) return i;
+        for (int i = 1; i <= count; i++) if (data.getColumnName(i).equalsIgnoreCase(col)) return i;
+        return -1;
     }
 
     /**
