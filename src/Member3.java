@@ -59,50 +59,58 @@ public class Member3 implements Application{
         fields.add(new Field("callno", "Call Reference", "VARCHAR(16)"));
         fields.add(new Field("trainno", "Train Reference", "VARCHAR(12)"));
         fields.add(new Field("platno", "Platform Reference", "VARCHAR(12)"));
-        fields.add(new Field("arrat", "Arrival Time", "DATETIME"));
+        fields.add(new Field("arrat", "Arrival Time", "DATETIME PAST"));
         fields.add(new Field("remarks", "Remarks", "VARCHAR(255)"));
         try (Connection c = Utils.getSqlConnection()) {
-            // String sql = "insert into traincall(callno, trainno, platno, arrat, depat, status, remarks, revno) values ('C123', )";
-            Boolean isRunning = true;
-            while (isRunning) {
+            while (true) {
                 List<String> options = Utils.createModifiableMenu(fields);
                 int choice = Utils.getIntChoice("Modify Train Call details, then choose 'Confirm':", options.toArray(new String[0]));
                 int totalFields = fields.size();
 
                 if (choice == totalFields) {
-                    for (Field f : fields) f.setValue(null);
+                    for (Field f : fields)
+                        f.setValue(null);
                 } else if (choice == totalFields + 1) {
-                    List<Field> requiredFields = new ArrayList<>();
-                    for (Field f : fields) {
-                        if (!"remarks".equals(f.getName())) {
-                            requiredFields.add(f);
-                        }
-                    }
+                    List<Field> requiredFields = List.of(fields.get(0), fields.get(1), fields.get(2), fields.get(3));
                     if (!Utils.checkAllFields(requiredFields)) 
                         continue;
 
-                    Field callno = fields.get(0);  // callno
-                    Field trainno = fields.get(1); // trainno
-                    Field platno = fields.get(2);  // platno
-                    Field arrat = fields.get(3);   // arrat
-                    Field remarks = fields.get(4); // remarks
+                    String trainno = fields.get(1).getValue().toString();       // trainno
+                    String platno = fields.get(2).getValue().toString();        // platno
+                    Timestamp arrat = toTimestamp(fields.get(3).getValue());    // arrat
 
-                    Field depatField = new Field("depat", "Departure Time", "DATETIME");
-                    depatField.setValue(null);
+                    c.setAutoCommit(false);
+                    try {
+                        if (!areRegistersActiveForArrival(c, trainno, platno) || 
+                            hasScheduleConflict(c, null, trainno, platno, arrat, null)) {
+                            c.rollback();
+                            continue;
+                        }
 
-                    Field statusField = new Field("status", "Status", "VARCHAR(15)");
-                    statusField.setValue("Arrived");
+                        Field depatField = new Field("depat", "Departure Time", "DATETIME PAST");
+                        depatField.setValue(null);
+                        Field statusField = new Field("status", "Status", "VARCHAR(15)");
+                        statusField.setValue("Arrived");
+                        Field revnoField = new Field("revno", "Revision", "INT");
+                        revnoField.setValue(1);
 
-                    Field revnoField = new Field("revno", "Revision", "INT");
-                    revnoField.setValue(1);
+                        List<Field> insertValues = List.of(
+                            fields.get(0), fields.get(1), fields.get(2), fields.get(3), depatField, statusField, fields.get(4), revnoField
+                        );
 
-                    List<Field> insertValues = List.of(callno, trainno, platno, arrat, depatField, statusField, remarks, revnoField);
-
-                    String sql = "INSERT INTO traincall (callno, trainno, platno, arrat, depat, status, remarks, revno) VALUES (?, ?, ?, ?, ?, ?, ?, ?);";
-                    
-                    if (Utils.modifyTable(c, sql, insertValues)) {
-                        System.out.println("Train Call successfully created!");
-                        return;
+                        String sql = "INSERT INTO traincall (callno, trainno, platno, arrat, depat, status, remarks, revno) VALUES (?, ?, ?, ?, ?, ?, ?, ?);";
+                        if (Utils.modifyTable(c, sql, insertValues)) {
+                            c.commit();
+                            Utils.displaySuccess("Train Call successfully created!");
+                            return;
+                        } else {
+                            c.rollback();
+                        }
+                    } catch (SQLException e) {
+                        c.rollback();
+                        Utils.displayDatabaseError(null, e);
+                    } finally {
+                        c.setAutoCommit(true);
                     }
                 } else if (choice == totalFields + 2) {
                     return;
@@ -117,8 +125,13 @@ public class Member3 implements Application{
     }
 
     private void searchTrainCall() {
-        String sql = "SELECT tc.callno, tc.trainno, p.stncode, tc.platno, p.directn, tc.arrat, tc.depat, tc.status, LEFT(tc.remarks, 20) AS remarks, tc.revno " +
-                "FROM traincall tc JOIN platform p ON tc.platno = p.platno WHERE 1=1 ";
+        String sql = "SELECT ROW_NUMBER() OVER (ORDER BY tc.arrat DESC, tc.callno ASC) AS row_num, " +
+                     "tc.callno, tc.trainno, p.stncode, tc.platno, p.directn, tc.arrat, tc.depat, tc.status, " +
+                     "LEFT(tc.remarks, 20) AS remarks, tc.revno " +
+                     "FROM traincall tc JOIN platform p ON tc.platno = p.platno ";
+        String tail = "ORDER BY tc.arrat DESC, tc.callno ASC;";
+
+        Filter endDateFilter = new Filter("tc.arrat", "End Arrival Date", "DATE", "<", false);
         List<Filter> filters = List.of(
             new Filter("tc.callno", "Call Reference", "VARCHAR(16)", "LIKE", false),
             new Filter("tc.trainno", "Train Reference", "VARCHAR(12)", "LIKE", false),
@@ -127,10 +140,48 @@ public class Member3 implements Application{
             new Filter("p.directn", "Direction", "VARCHAR(15)", new String[]{"Northbound", "Southbound"}, "=", false),
             new Filter("tc.status", "State / Status", "VARCHAR(15)", new String[]{"Arrived", "Departed"}, "=", false),
             new Filter("tc.arrat", "Start Arrival Date", "DATE", ">=", false),
-            new Filter("tc.arrat", "End Arrival Date", "DATE", "<=", false)
+            endDateFilter
         );
+
         try (Connection c = Utils.getSqlConnection()) {
-            Utils.displaySqlResult(Utils.sqlSearch(c, sql, null, null, null, filters));
+            List<Filter> configured = Utils.configureFilters(c, null, filters);
+            if (configured == null) 
+                return;
+
+            if (endDateFilter.getValue() instanceof java.sql.Date endSqlDate) {
+                endDateFilter.setValue(java.sql.Date.valueOf(endSqlDate.toLocalDate().plusDays(1)));
+            }
+
+            StringBuilder query = new StringBuilder(sql.trim());
+            for (Filter f : configured) {
+                Utils.appendClause(query, "WHERE", f);
+            }
+            query.append(" ").append(tail);
+
+            try (PreparedStatement ps = Utils.prepareStatement(c, query.toString(), configured.toArray(new Field[0]));
+                 ResultSet rs = ps.executeQuery()) {
+                if (!rs.isBeforeFirst()) {
+                    System.out.println("No matching train calls found.");
+                    return;
+                }
+                Field pickedCall = new Field("callno", "Call Reference", "VARCHAR(16)");
+                Utils.retrieveRecordMenu(rs, pickedCall);
+
+                if (pickedCall.getValue() != null) {
+                    String detailSql = "SELECT tc.callno, tc.trainno, t.label AS train_label, t.traintyp, " +
+                                       "s.stncode, s.stnname, p.platno, p.platname, p.directn, " +
+                                       "p.capacity AS registered_capacity_ref, tc.arrat, tc.depat, tc.status, tc.remarks, tc.revno " +
+                                       "FROM traincall tc " +
+                                       "JOIN train t ON tc.trainno = t.trainno " +
+                                       "JOIN platform p ON tc.platno = p.platno " +
+                                       "JOIN station s ON p.stncode = s.stncode " +
+                                       "WHERE tc.callno = ?;";
+                    try (PreparedStatement detailPs = Utils.prepareStatement(c, detailSql, new Field[]{pickedCall});
+                         ResultSet detailRes = detailPs.executeQuery()) {
+                        Utils.displaySqlResult(detailRes);
+                    }
+                }
+            }
         } catch (SQLException e) {
             Utils.displayDatabaseError(null, e);
         }
@@ -183,19 +234,38 @@ public class Member3 implements Application{
                         continue;
 
                     // validate depat is after arrat
-                    if (!isValidTimeRange(fields.get("Arrival Time"), depatField)) {
+                    if (!isValidTimeRange(fields.get("Arrival Time"), depatField))
                         continue;
-                    }
 
-                    // set status to Departed
-                    Field statusField = fields.get("Status");
-                    statusField.setValue("Departed");
-                    Field revnoField = fields.get("Revision");
+                    String callno = identifierField.getValue().toString();
+                    String trainno = fields.get("Train Reference").getValue().toString();
+                    String platno = fields.get("Platform Reference").getValue().toString();
+                    Timestamp arrat = toTimestamp(fields.get("Arrival Time").getValue());
+                    Timestamp depat = toTimestamp(depatField.getValue());
 
-                    String updateSql = "UPDATE traincall SET depat = ?, status = ?, revno = revno + 1 WHERE callno = ? AND revno = ?";
-                    if (Utils.modifyTable(c, updateSql, List.of(depatField, statusField, identifierField, revnoField))) {
-                        System.out.println("Departure successfully recorded!");
-                        return;
+                    c.setAutoCommit(false);
+                    try { 
+                        if (hasScheduleConflict(c, callno, trainno, platno, arrat, depat)) {
+                            c.rollback();
+                            continue;
+                        }
+                        Field statusField = fields.get("Status");
+                        statusField.setValue("Departed");
+                        Field revnoField = fields.get("Revision");
+
+                        String updateSql = "UPDATE traincall SET depat = ?, status = ?, revno = revno + 1 WHERE callno = ? AND revno = ?";
+                        if (Utils.modifyTable(c, updateSql, List.of(depatField, statusField, identifierField, revnoField))) {
+                            c.commit();
+                            Utils.displaySuccess("Departure successfully recorded!");
+                            return;
+                        } else {
+                            c.rollback();
+                        }
+                    } catch (SQLException e) {
+                        c.rollback();
+                        Utils.displayDatabaseError(null, e);
+                    } finally {
+                        c.setAutoCommit(true);
                     }
                 } else if (choice == 3) { // return
                     return;
@@ -255,7 +325,7 @@ public class Member3 implements Application{
                     for (Field f : editableFields) {
                         f.setValue(origAttributes.get(f.getLabel()));
                     }
-                } else if (choice == totalFields + 1) { // cibfurn
+                } else if (choice == totalFields + 1) { // confirm
                     // arrival time is always required
                     // departure time is required only if Departed
                     List<Field> requiredFields = new ArrayList<>();
@@ -271,12 +341,34 @@ public class Member3 implements Application{
                         continue;
                     }
 
-                    String sqlQuery2 = "UPDATE traincall SET arrat = ?, depat = ?, remarks = ?, revno = revno + 1 WHERE callno = ? AND revno = ?";
-                    List<Field> updateValues = List.of(arratField, depatField, remarksField, identifierField, revnoField);
+                    String callno = identifierField.getValue().toString();
+                    String trainno = fields.get("Train Reference").getValue().toString();
+                    String platno = fields.get("Platform Reference").getValue().toString();
+                    Timestamp arrat = toTimestamp(arratField.getValue());
+                    Timestamp depat = toTimestamp(depatField.getValue());
 
-                    if (Utils.modifyTable(c, sqlQuery2, updateValues)) {
-                        System.out.println("Train Call successfully updated!");
-                        return;
+                    c.setAutoCommit(false);
+                    try {
+                        if (hasScheduleConflict(c, callno, trainno, platno, arrat, depat)) {
+                            c.rollback();
+                            continue;
+                        }
+
+                        String sqlQuery2 = "UPDATE traincall SET arrat = ?, depat = ?, remarks = ?, revno = revno + 1 WHERE callno = ? AND revno = ?";
+                        List<Field> updateValues = List.of(arratField, depatField, remarksField, identifierField, revnoField);
+
+                        if (Utils.modifyTable(c, sqlQuery2, updateValues)) {
+                            c.commit();
+                            Utils.displaySuccess("Train Call successfully updated!");
+                            return;
+                        } else {
+                            c.rollback();
+                        }
+                    } catch (SQLException e) {
+                        c.rollback();
+                        Utils.displayDatabaseError(null, e);
+                    } finally {
+                        c.setAutoCommit(true);
                     }
                 } else if (choice == totalFields + 2) { // return
                     return;
@@ -336,28 +428,68 @@ public class Member3 implements Application{
     }
 
     private void generateReport3() {
-        String sql = "SELECT s.stncode, s.stnname, p.platno, p.platname, p.directn, p.capacity, tc.status, " +
-                     "COUNT(tc.callno) AS callcount, COUNT(DISTINCT tc.trainno) AS traincount, " +
-                     "MIN(tc.arrat) AS earliestarrival, MAX(tc.depat) AS latestdeparture " +
-                     "FROM traincall tc " +
-                     "JOIN platform p ON tc.platno = p.platno " +
-                     "JOIN station s ON p.stncode = s.stncode " +
-                     "WHERE DATE(tc.arrat) >= ? AND DATE(tc.arrat) <= ? ";
-        String groupBy = "GROUP BY s.stncode, s.stnname, p.platno, p.platname, p.directn, p.capacity, tc.status ";
-        String tail = "ORDER BY callcount DESC, s.stncode, p.platno, tc.status;";
-        List<Filter> mandatory = List.of(
-            new Filter("tc.arrat", "Start Arrival Date", "DATE", ">=", false),
-            new Filter("tc.arrat", "End Arrival Date", "DATE", "<=", false)
-        );
-        List<Filter> optional = List.of(
-            new Filter("s.stncode", "Station Code", "VARCHAR(8)", "LIKE", false),
-            new Filter("p.platno", "Platform Reference", "VARCHAR(12)", "LIKE", false),
-            new Filter("p.directn", "Direction", "VARCHAR(15)", new String[]{"Northbound", "Southbound"}, "=", false),
-            new Filter("tc.status", "State / Status", "VARCHAR(15)", new String[]{"Arrived", "Departed"}, "=", false),
-            new Filter("callcount", "Minimum Call Count", "INT UNSIGNED", ">=", true)
-        );
-        try (Connection c = Utils.getSqlConnection()){
-            Utils.displaySqlResult(Utils.sqlSearch(c, sql, groupBy, tail, mandatory, optional));
+        Filter startFilter = new Filter("tc.arrat", "Start Arrival Date", "DATE", ">=", false);
+        Filter endFilter = new Filter("tc.arrat", "End Arrival Date", "DATE", "<", false);
+        Filter stnFilter = new Filter("s.stncode", "Station Code", "VARCHAR(8)", "=", false);
+        Filter platFilter = new Filter("p.platno", "Platform Reference", "VARCHAR(12)", "=", false);
+        Filter dirFilter = new Filter("p.directn", "Direction", "VARCHAR(15)", new String[]{"Northbound", "Southbound"}, "=", false);
+        Filter statusFilter = new Filter("tc.status", "State / Status", "VARCHAR(15)", new String[]{"Arrived", "Departed"}, "=", false);
+        Filter minCountFilter = new Filter("callcount", "Minimum Call Count", "INT UNSIGNED", ">=", true);
+
+        List<Filter> mandatory = List.of(startFilter, endFilter);
+        List<Filter> optional = List.of(stnFilter, platFilter, dirFilter, statusFilter, minCountFilter);
+
+        try (Connection c = Utils.getSqlConnection()) {
+            List<Filter> configured = Utils.configureFilters(c, mandatory, optional);
+            if (configured == null) 
+                return;
+
+            java.sql.Date startDate = (java.sql.Date) startFilter.getValue();
+            java.sql.Date endDate = (java.sql.Date) endFilter.getValue();
+            
+            if (startDate.toLocalDate().isAfter(endDate.toLocalDate())) {
+                Utils.displayError("Start date cannot follow end date.");
+                return;
+            }
+
+            endFilter.setValue(java.sql.Date.valueOf(endDate.toLocalDate().plusDays(1)));
+
+            StringBuilder query = new StringBuilder(
+                "SELECT s.stncode, LEFT(s.stnname, 12) AS stnname, p.platno, LEFT(p.platname, 32) AS platname, p.directn, p.capacity, tc.status, " +
+                "CAST(COUNT(tc.callno) AS CHAR(9)) AS callcount, CAST(COUNT(DISTINCT tc.trainno) AS CHAR(10)) AS traincount, " +
+                "MIN(tc.arrat) AS earliestarrival, MAX(tc.depat) AS latestdeparture " +
+                "FROM traincall tc " +
+                "JOIN platform p ON tc.platno = p.platno " +
+                "JOIN station s ON p.stncode = s.stncode " +
+                "WHERE tc.arrat >= ? AND tc.arrat < ? "
+            );
+
+            for (Filter f : optional) {
+                if (!f.isHaving()) Utils.appendClause(query, "WHERE", f);
+            }
+            query.append("GROUP BY s.stncode, s.stnname, p.platno, p.platname, p.directn, p.capacity, tc.status ");
+            if (minCountFilter.getValue() != null) {
+                Utils.appendClause(query, "HAVING", minCountFilter);
+            }
+            query.append("ORDER BY callcount DESC, s.stncode ASC, p.platno ASC, tc.status ASC;");
+
+            System.out.println("\nREPORT 3: Train Calls by Platform and Current State by Member 3 - Patrick Ang Ngo Ching");
+            System.out.println("Dates (inclusive): " + startDate + " to " + endDate + " | Date Basis: Actual Arrival Timestamp");
+            System.out.println("Filters -> Station: " + (stnFilter.getValue() == null ? "ALL" : stnFilter.getValue()) +
+                               " | Platform: " + (platFilter.getValue() == null ? "ALL" : platFilter.getValue()) +
+                               " | Direction: " + (dirFilter.getValue() == null ? "ALL" : dirFilter.getValue()) +
+                               " | State: " + (statusFilter.getValue() == null ? "ALL" : statusFilter.getValue()) +
+                               " | Minimum Call Threshold: " + (minCountFilter.getValue() == null ? "0" : minCountFilter.getValue()));
+
+            try (PreparedStatement ps = Utils.prepareStatement(c, query.toString(), configured.toArray(new Field[0]));
+                 ResultSet rs = ps.executeQuery()) {
+                if (!rs.isBeforeFirst()) {
+                    System.out.println("No qualifying train calls found for the selected period and filters.");
+                } else {
+                    Utils.displaySqlResult(rs);
+                    System.out.println("Note: Platform capacity is for reference only and does not show how many people are currently waiting.");
+                }
+            }
         } catch (SQLException e) {
             Utils.displayDatabaseError(null, e);
         }
@@ -372,29 +504,133 @@ public class Member3 implements Application{
             case "callno" -> {
                 while (true) {
                     Utils.updateValue(field);
-                    if (field.getValue() == null) return;
-                    if (!Utils.doesRecordExist(c, "traincall", field)) break;
+                    if (field.getValue() == null) 
+                        return;
+                    if (!Utils.doesRecordExist(c, "traincall", field)) 
+                        break;
                     Utils.displayInputError("IDENTIFIER");
                 }
             }
             case "trainno" -> {
-                while (true) {
-                    Utils.updateValue(field);
-                    if (field.getValue() == null) return;
-                    if (Utils.doesRecordExist(c, "train", field)) break;
-                    Utils.displayInputError("NO_RECORD");
+                String sql = "SELECT ROW_NUMBER() OVER (ORDER BY trainno ASC) AS row_num, " +
+                             "trainno, label, traintyp, IF(active = 1, 'Active', 'Inactive') AS eligibility " +
+                             "FROM train WHERE active = 1;";
+                try (PreparedStatement ps = c.prepareStatement(sql);
+                     ResultSet rs = ps.executeQuery()) {
+                    if (!rs.isBeforeFirst()) {
+                        Utils.displayError("No active trains are currently available.");
+                        return;
+                    }
+                    Utils.retrieveRecordMenu(rs, field);
+                } catch (SQLException e) {
+                    Utils.displayDatabaseError(null, e);
                 }
             }
             case "platno" -> {
-                while (true) {
-                    Utils.updateValue(field);
-                    if (field.getValue() == null) return;
-                    if (Utils.doesRecordExist(c, "platform", field)) break;
-                    Utils.displayInputError("NO_RECORD");
+                String sql = "SELECT ROW_NUMBER() OVER (ORDER BY s.stncode ASC, p.directn ASC) AS row_num, " +
+                             "p.platno, s.stncode, s.stnname, p.platname, p.directn, " +
+                             "p.capacity AS registered_capacity_ref, 'Active' AS eligibility " +
+                             "FROM platform p JOIN station s ON p.stncode = s.stncode " +
+                             "WHERE p.active = 1 AND s.active = 1;";
+                try (PreparedStatement ps = c.prepareStatement(sql);
+                     ResultSet rs = ps.executeQuery()) {
+                    if (!rs.isBeforeFirst()) {
+                        Utils.displayError("No active platforms at active stations are currently available.");
+                        return;
+                    }
+                    Utils.retrieveRecordMenu(rs, field);
+                } catch (SQLException e) {
+                    Utils.displayDatabaseError(null, e);
                 }
             }
             default -> Utils.updateValue(field);
         }
+    }
+
+    private boolean areRegistersActiveForArrival(Connection c, String trainno, String platno) throws SQLException {
+        // check if the train is active
+        String trainSql = "SELECT active FROM train WHERE trainno = ?;";
+        try (PreparedStatement ps = c.prepareStatement(trainSql)) {
+            ps.setString(1, trainno);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next() || rs.getInt("active") != 1) {
+                    Utils.displayError("Selected train is inactive or does not exist. New arrivals are blocked.");
+                    return false;
+                }
+            }
+        }
+
+        // check if both the platform and its station are active
+        String platSql = "SELECT p.active AS plat_active, s.active AS stn_active " +
+                         "FROM platform p " +
+                         "JOIN station s ON p.stncode = s.stncode " +
+                         "WHERE p.platno = ?;";
+        try (PreparedStatement ps = c.prepareStatement(platSql)) {
+            ps.setString(1, platno);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next() || rs.getInt("plat_active") != 1 || rs.getInt("stn_active") != 1) {
+                    Utils.displayError("Selected platform or its station is inactive. New arrivals are blocked.");
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private boolean hasScheduleConflict(Connection c, String excludeCallno, String trainno, String platno,
+                                        Timestamp newArrat, Timestamp newDepat) throws SQLException {
+        String sql = "SELECT callno, trainno, platno, arrat, depat, status " +
+                     "FROM traincall " +
+                     "WHERE trainno = ? OR platno = ?;";
+
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, trainno);
+            ps.setString(2, platno);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String existingCallno = rs.getString("callno");
+
+                    // skip comparing the call against itself when editing or recording departure
+                    if (excludeCallno != null && excludeCallno.equals(existingCallno)) {
+                        continue;
+                    }
+
+                    String existingStatus = rs.getString("status");
+                    Timestamp existingArrat = rs.getTimestamp("arrat");
+                    Timestamp existingDepat = rs.getTimestamp("depat");
+
+                    // cannot create a new unfinished Arrived call if one already exists
+                    if (newDepat == null && "Arrived".equals(existingStatus)) {
+                        Utils.displayError("Unresolved 'Arrived' call (" + existingCallno +
+                                           ") already exists for this train or platform.");
+                        return true;
+                    }
+
+                    // check if [newArrat, newDepat] overlaps with [existingArrat, existingDepat]
+                    // two time ranges overlap if newArrat <= existingEnd AND newEnd >= existingArrat
+                    Timestamp newEnd = (newDepat != null) ? newDepat : Timestamp.valueOf("9999-12-31 23:59:59");
+                    Timestamp existingEnd = (existingDepat != null) ? existingDepat : Timestamp.valueOf("9999-12-31 23:59:59");
+
+                    boolean startsBeforeOtherEnds = !newArrat.after(existingEnd);   // newArrat <= existingEnd
+                    boolean endsAfterOtherStarts = !newEnd.before(existingArrat);   // newEnd >= existingArrat
+
+                    if (startsBeforeOtherEnds && endsAfterOtherStarts) {
+                        String depatText;
+                        if (existingDepat == null) {
+                            depatText = "Still Arrived";
+                        } else {
+                            depatText = existingDepat.toString();
+                        }
+                        
+                        Utils.displayError("Schedule overlap with existing call " + existingCallno + " (" + existingArrat + " to " + depatText + ").");
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private Map<String, Field> createCallFields() {
@@ -402,8 +638,8 @@ public class Member3 implements Application{
         fields.put("Call Reference", new Field("callno", "Call Reference", "VARCHAR(16)"));
         fields.put("Train Reference", new Field("trainno", "Train Reference", "VARCHAR(12)"));
         fields.put("Platform Reference", new Field("platno", "Platform Reference", "VARCHAR(12)"));
-        fields.put("Arrival Time", new Field("arrat", "Arrival Time", "DATETIME"));
-        fields.put("Departure Time", new Field("depat", "Departure Time", "DATETIME"));
+        fields.put("Arrival Time", new Field("arrat", "Arrival Time", "DATETIME PAST"));
+        fields.put("Departure Time", new Field("depat", "Departure Time", "DATETIME PAST"));
         fields.put("Status", new Field("status", "Status", "VARCHAR(15)"));
         fields.put("Remarks", new Field("remarks", "Remarks", "VARCHAR(255)"));
         fields.put("Revision", new Field("revno", "Revision", "INT"));
@@ -436,8 +672,8 @@ public class Member3 implements Application{
     private boolean isValidTimeRange(Field arratField, Field depatField) {
         Timestamp arrat = toTimestamp(arratField.getValue());
         Timestamp depat = toTimestamp(depatField.getValue());
-        if (arrat != null && depat != null && !depat.after(arrat)) {
-            Utils.displayError("Departure time must be after arrival time (" + arrat + ").");
+        if (arrat != null && depat != null && depat.before(arrat)) {
+            Utils.displayError("Departure time cannot be earlier than arrival time (" + arrat + ").");
             return false;
         }
         return true;
