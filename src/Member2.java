@@ -147,7 +147,7 @@ public class Member2 implements Application {
                 "s.taskno AS Task_Reference, s.taskdate AS Task_Date, s.tasktype AS Task_Type, s.hours AS Duration, " +
                 "t.trainno AS Train_Reference, t.dutytype AS Duty_Type, t.loadton AS Payload_Capacity, s.details AS Details " +
                 "FROM servicetask s JOIN servicetrain t ON s.trainno = t.trainno WHERE 1=1 ";
-        String tail = "ORDER BY s.taskno ASC;";
+        String tail = "ORDER BY s.taskdate ASC;";
         List<Filter> filters = List.of(
                 new Filter("s.taskno", "Task Reference", "VARCHAR(16)", "LIKE", false),
                 new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "LIKE", false),
