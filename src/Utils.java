@@ -17,6 +17,7 @@ public class Utils {
     private static int PORT;
     private static final int PADDING = 2;
     public static final Scanner SCANNER = new Scanner(System.in);
+    public static final int MAX_WIDTH = 75;
 
     public static final String RESET = "\u001b[0m";
     public static final String BOLD = "\u001b[1m";
@@ -110,7 +111,9 @@ public class Utils {
         if (options == null || options.length < 1) {
             System.err.println("The provided options cannot be null nor empty");
             return "";
-        } return options[getIntChoice(prompt, options)];
+        }
+        System.out.println();
+        return options[getIntChoice(prompt, options)];
     }
 
     /**
@@ -127,7 +130,7 @@ public class Utils {
         LinkedHashMap<String, Integer> sizes = new LinkedHashMap<>(count);
         for (int i = 1; i <= count; i++) {
             String name = data.getColumnLabel(i);
-            int size = Math.max(data.getColumnDisplaySize(i), name.length()) + padding;
+            int size = Math.min(MAX_WIDTH, Math.max(data.getColumnDisplaySize(i), name.length()) + padding);
             sizes.put(name, size);
         } return sizes;
     }
