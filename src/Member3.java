@@ -56,7 +56,7 @@ public class Member3 implements Application{
 
     private void createTrainCall() {
         List<Field> fields = new ArrayList<>();
-        fields.add(new Field("callno", "Call Reference", "VARCHAR(16)", true));
+        // fields.add(new Field("callno", "Call Reference", "VARCHAR(16)", true));
         fields.add(new Field("trainno", "Train Reference", "VARCHAR(12)", true));
         fields.add(new Field("platno", "Platform Reference", "VARCHAR(12)", true));
         fields.add(new Field("arrat", "Arrival Time", "DATETIME PAST", true));
@@ -71,13 +71,13 @@ public class Member3 implements Application{
                     for (Field f : fields)
                         f.setValue(null);
                 } else if (choice == totalFields + 1) {
-                    List<Field> requiredFields = List.of(fields.get(0), fields.get(1), fields.get(2), fields.get(3));
+                    List<Field> requiredFields = List.of(fields.get(0), fields.get(1), fields.get(2));
                     if (!Utils.checkAllFields(requiredFields)) 
                         continue;
 
-                    String trainno = fields.get(1).getValue().toString();       // trainno
-                    String platno = fields.get(2).getValue().toString();        // platno
-                    Timestamp arrat = toTimestamp(fields.get(3).getValue());    // arrat
+                    String trainno = fields.get(0).getValue().toString();       // trainno
+                    String platno = fields.get(1).getValue().toString();        // platno
+                    Timestamp arrat = toTimestamp(fields.get(2).getValue());    // arrat
 
                     c.setAutoCommit(false);
                     try {
@@ -87,6 +87,10 @@ public class Member3 implements Application{
                             continue;
                         }
 
+                        String generatedCallNo = generateNextCallNo(c, arrat);
+                        Field callnoField = new Field("callno", "Call Reference", "VARCHAR(16)");
+                        callnoField.setValue(generatedCallNo);
+                        
                         Field depatField = new Field("depat", "Departure Time", "DATETIME PAST");
                         depatField.setValue(null);
                         Field statusField = new Field("status", "Status", "VARCHAR(15)");
@@ -95,13 +99,13 @@ public class Member3 implements Application{
                         revnoField.setValue(1);
 
                         List<Field> insertValues = List.of(
-                            fields.get(0), fields.get(1), fields.get(2), fields.get(3), depatField, statusField, fields.get(4), revnoField
+                            callnoField, fields.get(0), fields.get(1), fields.get(2), depatField, statusField, fields.get(3), revnoField
                         );
 
                         String sql = "INSERT INTO traincall (callno, trainno, platno, arrat, depat, status, remarks, revno) VALUES (?, ?, ?, ?, ?, ?, ?, ?);";
                         if (Utils.modifyTable(c, sql, insertValues)) {
                             c.commit();
-                            Utils.displaySuccess("Train Call successfully created!");
+                            Utils.displaySuccess("Train Call successfully created! Call Reference: " + generatedCallNo);
                             return;
                         } else {
                             c.rollback();
@@ -498,23 +502,41 @@ public class Member3 implements Application{
 
     // ---------------------------- HELPER FUNCTIONS --------------------------------
 
+    private String generateNextCallNo(Connection c, Timestamp arrat) throws SQLException {
+        String yearPrefix = String.format("%ty", arrat); // "25" for 2025, "26" for 2026, ...
+        String prefix = "CL" + yearPrefix;
 
+        String sql = "SELECT COALESCE(MAX(CAST(SUBSTRING(callno, 5) AS UNSIGNED)), 0) AS max_id " +
+                     "FROM traincall WHERE callno LIKE ?;";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, prefix + "%");
+            try (ResultSet rs = ps.executeQuery()) {
+                long nextNum = 1;
+                if (rs.next()) {
+                    nextNum = rs.getLong("max_id") + 1;
+                }
+                return String.format("%s%07d", prefix, nextNum);
+            }
+        }
+    }
+    
     private void handleTrainCallInput(Connection c, Field field) {
         switch (field.getName()) {
-            case "callno" -> {
-                while (true) {
-                    Utils.updateValue(field);
-                    if (field.getValue() == null) 
-                        return;
-                    if (!Utils.doesRecordExist(c, "traincall", field)) 
-                        break;
-                    Utils.displayInputError("IDENTIFIER");
-                }
-            }
+            // case "callno" -> {
+            //     while (true) {
+            //         Utils.updateValue(field);
+            //         if (field.getValue() == null) 
+            //             return;
+            //         if (!Utils.doesRecordExist(c, "traincall", field)) 
+            //             break;
+            //         Utils.displayInputError("IDENTIFIER");
+            //     }
+            // }
             case "trainno" -> {
                 String sql = "SELECT ROW_NUMBER() OVER (ORDER BY trainno ASC) AS row_num, " +
                              "trainno, label, traintyp, IF(active = 1, 'Active', 'Inactive') AS eligibility " +
-                             "FROM train WHERE active = 1;";
+                             "FROM train WHERE active = 1 " +
+                             "ORDER BY trainno ASC;"; 
                 try (PreparedStatement ps = c.prepareStatement(sql);
                      ResultSet rs = ps.executeQuery()) {
                     if (!rs.isBeforeFirst()) {
@@ -531,7 +553,8 @@ public class Member3 implements Application{
                              "p.platno, s.stncode, s.stnname, p.platname, p.directn, " +
                              "p.capacity AS registered_capacity_ref, 'Active' AS eligibility " +
                              "FROM platform p JOIN station s ON p.stncode = s.stncode " +
-                             "WHERE p.active = 1 AND s.active = 1;";
+                             "WHERE p.active = 1 AND s.active = 1 " +
+                            "ORDER BY s.stncode ASC, p.directn ASC, p.platno ASC;";
                 try (PreparedStatement ps = c.prepareStatement(sql);
                      ResultSet rs = ps.executeQuery()) {
                     if (!rs.isBeforeFirst()) {
