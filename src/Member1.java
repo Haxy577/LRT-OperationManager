@@ -451,19 +451,26 @@ public class Member1 implements Application {
 
         try (Connection c = Utils.getSqlConnection()) {
             while (true) {
-                List<String> menu = Utils.createModifiableMenu(fields);
+                List<Field> active = new ArrayList<>();
+                active.add(fields.get(fields.indexOf(Field.searchByName("stncode", fields))));
+                active.add(fields.get(fields.indexOf(Field.searchByName("platname", fields))));
+                active.add(fields.get(fields.indexOf(Field.searchByName("capacity", fields))));
+                active.add(fields.get(fields.indexOf(Field.searchByName("active", fields))));
+
+                List<String> menu = Utils.createModifiableMenu(active);
                 String prompt = "Modify every field, then choose 'Confirm' afterwards:";
                 String choice = Utils.displayMenu(prompt, menu.toArray(new String[0]));
 
                 switch (choice) {
                     case "Return" -> {return;}
-                    case "Reset" -> {for (Field f : fields) f.setValue(null);}
+                    case "Reset" -> {for (Field f : active) f.setValue(null);}
                     case "Confirm" -> {
-                        if (!Utils.checkAllFields(fields)) continue;
+                        if (!Utils.checkAllFields(active)) continue;
                         if (doesPlatformNameExist(c, fields.get(1), fields.get(2), fields.get(0))) {
                             Utils.displayInputError("IDENTIFIER");
                             continue;
                         }
+
                         getNorthOrSouth(c, fields, fields.get(1));
                         return;
                     }
@@ -589,8 +596,13 @@ public class Member1 implements Application {
         try {
             c.setAutoCommit(false);
 
-            Object stncode = Field.searchByName("stncode", fields).getValue();
-            Object directn = Field.searchByName("directn", fields).getValue();
+            String stncode = (String) Field.searchByName("stncode", fields).getValue();
+            String directn = (String) Field.searchByName("directn", fields).getValue();
+
+            Field ref = Field.searchByName("platno", fields);
+        
+            String postfix = "Northbound".equalsIgnoreCase(directn) ? "NB": "SB";
+            ref.setValue(String.format("%s" + "-%s", stncode, postfix));
 
             String sqlCheck =
                 "SELECT COUNT(*) FROM `platform` WHERE stncode = ? AND directn = ?";
@@ -612,7 +624,7 @@ public class Member1 implements Application {
 
             if (main) {
                 c.commit();
-                Utils.displaySuccess(String.format("%s has been successfully created!", Field.searchByName("stncode", fields).getValue()));
+                Utils.displaySuccess(String.format("%s has been successfully created!", Field.searchByName("platno", fields).getValue()));
             }
             else c.rollback();
         } catch (SQLException e) {
@@ -653,15 +665,20 @@ public class Member1 implements Application {
 
         try (Connection c = Utils.getSqlConnection()) {
             while (true) {
-                List<String> menu = Utils.createModifiableMenu(fields);
+                List<Field> active = new ArrayList<>();
+                active.add(fields.get(fields.indexOf(Field.searchByName("stnname", fields))));
+                active.add(fields.get(fields.indexOf(Field.searchByName("brgycode", fields))));
+                active.add(fields.get(fields.indexOf(Field.searchByName("address", fields))));
+
+                List<String> menu = Utils.createModifiableMenu(active);
                 String prompt = "Modify every field, then choose 'Confirm' afterwards:";
                 String choice = Utils.displayMenu(prompt, menu.toArray(new String[0]));
 
                 switch (choice) {
                     case "Return" -> {return;}
-                    case "Reset" -> {for (Field f : fields) f.setValue(null);}
+                    case "Reset" -> {for (Field f : active) f.setValue(null);}
                     case "Confirm" -> {
-                        if (!Utils.checkAllFields(fields)) continue;
+                        if (!Utils.checkAllFields(active)) continue;
                         saveStationRecord(c, fields);
                         return;
                     }
@@ -719,6 +736,10 @@ public class Member1 implements Application {
 
         try {
             c.setAutoCommit(false);
+
+            Field ref = Field.searchByName("stncode", fields);
+            Utils.getNextReference("station", ref, "ST", 5);
+
 
             boolean main = Utils.modifyTable(c, sqlStation, fields);
 
