@@ -102,12 +102,18 @@ public class Member2 implements Application {
                 "FROM train t LEFT JOIN traincall c ON t.trainno = c.trainno AND c.arrat >= ? AND c.arrat < DATE_ADD(?, INTERVAL 1 DAY) LEFT JOIN platform p ON c.platno = p.platno ";
         String groupBy = "GROUP BY t.trainno";
         String tail = "ORDER BY Call_Count DESC, t.trainno ASC;";
+        String train = "SELECT ROW_NUMBER() OVER (ORDER BY t.trainno ASC) row_num, " +
+                "t.trainno AS Train_Reference, t.label AS Label, t.traintyp AS Train_Type, " +
+                "p.cars AS Car_Count, p.paxcap AS Passenger_Capacity, " +
+                "s.dutytype AS Duty_Type, s.loadton AS Payload_Capacity, if(t.active = 1, 'Active', 'Inactive') AS Active " +
+                "FROM train t LEFT JOIN passengertrain p ON t.trainno = p.trainno " +
+                "LEFT JOIN servicetrain s ON t.trainno = s.trainno ORDER BY t.trainno ASC";
         List<Filter> mandatory = List.of(
                 new Filter("c.arrat", "Start Date", "DATE", ">=", false),
                 new Filter("c.arrat", "End Date", "DATE", "<", false)
         );
         List<Filter> optional = List.of(
-                new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "=", false),
+                new Filter("t.trainno", "Train Reference", "VARCHAR(12)", train, "=", false),
                 new Filter("t.traintyp", "Train Type", "VARCHAR(12)", "SELECT ROW_NUMBER() OVER (ORDER BY traintyp ASC) AS row_num, traintyp AS Train_Type, typedes AS Description FROM reftraintype", "=", false),
                 new Filter("Call_Count", "Minimum Call Count", "INT UNSIGNED", ">=", true)
         );
