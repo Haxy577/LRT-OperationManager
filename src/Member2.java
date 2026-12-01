@@ -178,8 +178,8 @@ public class Member2 implements Application {
         fields.put("Train Label", new Field("label", "Train Label", "VARCHAR(80)"));
         fields.put("Train Type", new Field("traintyp", "Train Type", "VARCHAR(12)"));
         fields.put("Train Activation", new Field("active", "Train Activation", "TINYINT"));
-        fields.put("Number of Cars", new Field("cars", "Number of Cars", "SMALLINT UNSIGNED"));
-        fields.put("Passenger Capacity", new Field("paxcap", "Passenger Capacity", "INT UNSIGNED"));
+        fields.put("Number of Cars", new Field("cars", "Number of Cars", "SMALLINT UNSIGNED POSITIVE"));
+        fields.put("Passenger Capacity", new Field("paxcap", "Passenger Capacity", "INT UNSIGNED POSITIVE"));
         fields.put("Duty Type", new Field("dutytype", "Duty Type", "VARCHAR(15)"));
         fields.put("Load Capacity", new Field("loadton", "Load Capacity", "DECIMAL(8,2) UNSIGNED"));
 
@@ -316,7 +316,7 @@ public class Member2 implements Application {
         // Add modifiable fields
         fields.put("Task Date", new Field("taskdate", "Task Date", "DATE PAST"));
         fields.put("Task Type", new Field("tasktype", "Task Type", "VARCHAR(15)"));
-        fields.put("Duration in Hours", new Field("hours", "Duration in Hours", "DECIMAL(8,2) UNSIGNED"));
+        fields.put("Duration in Hours", new Field("hours", "Duration in Hours", "DECIMAL(8,2) UNSIGNED POSITIVE"));
         fields.put("Details", new Field("details", "Details", "VARCHAR(255)"));
 
         int fieldNum = fields.size();
@@ -507,8 +507,8 @@ public class Member2 implements Application {
         fields.put("Train Reference", new Field("trainno", "Train Reference", "VARCHAR(12)"));
         fields.put("Train Label", new Field("label", "Train Label", "VARCHAR(80)"));
         fields.put("Train Type", new Field("traintyp", "Train Type", "VARCHAR(12)"));
-        fields.put("Number of Cars", new Field("cars", "Number of Cars", "SMALLINT UNSIGNED"));
-        fields.put("Passenger Capacity", new Field("paxcap", "Passenger Capacity", "INT UNSIGNED"));
+        fields.put("Number of Cars", new Field("cars", "Number of Cars", "SMALLINT UNSIGNED POSITIVE"));
+        fields.put("Passenger Capacity", new Field("paxcap", "Passenger Capacity", "INT UNSIGNED POSITIVE"));
         fields.put("Duty Type", new Field("dutytype", "Duty Type", "VARCHAR(15)"));
         fields.put("Load Capacity", new Field("loadton", "Load Capacity", "DECIMAL(8,2) UNSIGNED"));
 
@@ -608,6 +608,11 @@ public class Member2 implements Application {
             );
 
             boolean main = Utils.modifyTable(c, sqlTrain, inserts);
+            if (!main) {
+                c.rollback();
+                return false;
+            }
+
             boolean sub = false;
 
             if ("Passenger".equalsIgnoreCase(typ)) {
@@ -646,7 +651,7 @@ public class Member2 implements Application {
         fields.put("Train Reference", new Field("trainno", "Train Reference", "VARCHAR(12)"));
         fields.put("Task Date", new Field("taskdate", "Task Date", "DATE PAST"));
         fields.put("Task Type", new Field("tasktype", "Task Type", "VARCHAR(15)"));
-        fields.put("Duration in Hours", new Field("hours", "Duration in Hours", "DECIMAL(8,2) UNSIGNED"));
+        fields.put("Duration in Hours", new Field("hours", "Duration in Hours", "DECIMAL(8,2) UNSIGNED POSITIVE"));
         fields.put("Details", new Field("details", "Details", "VARCHAR(255)"));
 
         List<Field> active = new ArrayList<>(fields.values());
