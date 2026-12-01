@@ -407,7 +407,7 @@ public class Member4 implements Application {
                         statement.append(" AND source = ?");
                         parameters.add(filters.get("Source"));
                     }
-                    statement.append(" ORDER BY stncode, startat;");
+                    statement.append(" ORDER BY startat DESC, stncode;");
 
                     try (PreparedStatement stmt = conn.prepareStatement(statement.toString())) {
                         for (int i = 0; i < parameters.size(); i++) {
@@ -415,15 +415,31 @@ public class Member4 implements Application {
                         }
                         try (ResultSet result = stmt.executeQuery()) {
                             List<PrimaryKey> entries = new ArrayList<>();
-                            System.out.println("------------------------------------------------");
+                            System.out.println(
+                                    "---------------------------------------------------------------------------------------------------------------------------");
+                            System.out.println(String.format("%-7s %-5s | %-42s | %-13s | %-10s | %-7s | %s",
+                                    "Row", "Stn", "Time Window", "Entries", "Exits", "Source", "Notes"));
+                            System.out.println(
+                                    "---------------------------------------------------------------------------------------------------------------------------");
                             while (result.next()) {
                                 LocalDateTime time = result.getTimestamp("startat").toLocalDateTime();
+                                String notes = result.getString("notes");
+                                if (notes == null) {
+                                    notes = "-";
+                                } else if (notes.length() > 20) {
+                                    notes = notes.substring(0, 20) + "...";
+                                }
                                 entries.add(new PrimaryKey(result.getString("stncode"), time));
-                                System.out.println(String.format("[%d] %-5s | %s | Entries : %3d | Exits: %3d | %s",
-                                        entries.size(), result.getString("stncode"), time.format(formatter),
-                                        result.getInt("entries"), result.getInt("exits"), result.getString("source")));
+                                System.out.println(
+                                        String.format("[%05d] %-5s | %s to %s | Entries : %3d | Exits: %3d | %-7s | %s",
+                                                entries.size(), result.getString("stncode"), time.format(formatter),
+                                                result.getTimestamp("endat").toLocalDateTime().format(formatter),
+                                                result.getInt("entries"), result.getInt("exits"),
+                                                result.getString("source"), notes));
                             }
-                            System.out.println("------------------------------------------------");
+                            System.out.println(
+                                    "---------------------------------------------------------------------------------------------------------------------------");
+
                             if (entries.isEmpty()) {
                                 System.out.println("No intervals found!");
                                 break;
