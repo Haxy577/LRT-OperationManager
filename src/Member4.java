@@ -44,11 +44,12 @@ import java.time.LocalDate;
  * platform or infer boarding, alighting, or occupancy.
  * </p>
  *
- * @author
+ * @author Sean Martin Y. Chan
  */
 public class Member4 implements Application {
 
-    private DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"); // DateTime format
+    private DateTimeFormatter formatter = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss")
+            .withResolverStyle(java.time.format.ResolverStyle.STRICT); // DateTime format
 
     private static final int MAX_COUNT = 1000000;
 
@@ -310,7 +311,7 @@ public class Member4 implements Application {
         while (!isValid) {
             try {
                 System.out.print(prompt);
-                choice = Integer.parseInt(Utils.SCANNER.nextLine());
+                choice = Integer.parseInt(Utils.SCANNER.nextLine().trim());
                 if (choice < lowerBound || choice > upperBound) {
                     System.out.println(invalidPrompt);
                 } else {
@@ -647,8 +648,8 @@ public class Member4 implements Application {
         if (entryToDelete == null)
             return;
 
-        System.out.println(Utils.RED + "You are about to delete this Interval" + Utils.RESET);
-        System.out.print("Type [Confirm] to confirm the deletion: ");
+        System.out.println(Utils.RED + "Deletion is only for erroneous records" + Utils.RESET);
+        System.out.print("Type [Confirm] if the record to be deleted is erroneous: ");
         String confirmText = Utils.SCANNER.nextLine();
         if (confirmText.trim().equalsIgnoreCase("Confirm")) {
             String query = """
