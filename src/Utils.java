@@ -873,4 +873,40 @@ public class Utils {
             return new LinkedHashMap<>();
         }
     }
+
+    /**
+     * Obtains the next reference for the given identifier field similar to the autoincrement feature of SQL databases.
+     *
+     * @param table the table of the identifier field
+     * @param identifier the identifier field to obtain the next reference for
+     * @param prefix the expected prefix of the reference
+     * @param defaultWidth the default width to use if the reference is not found (i.e. max space after prefix)
+     */
+    public static void getNextReference(String table, Field identifier, String prefix, long defaultWidth) {
+        String col = identifier.getName();
+        String sql = String.format("SELECT DISTINCT %1$s FROM %2$s WHERE %1$s LIKE ? ORDER BY LENGTH(%1$s) DESC, %1$s DESC LIMIT 1", col, table);
+
+        try (Connection c = getSqlConnection()) {
+            if (c == null) return;
+            try (PreparedStatement ps = c.prepareStatement(sql)){
+                ps.setString(1, prefix + "%");
+                ResultSet rs = ps.executeQuery();
+                long width = defaultWidth;
+                long num = 0;
+
+                if (rs.next()) {
+                    // get the next number
+                    String ref = rs.getString(1);
+                    if (ref.matches(String.format("^(%s){1}[0-9]+", prefix))) { // check that it follows the format (i.e. prefix followed by digits)
+                        num = Long.parseLong(ref.substring(prefix.length()));
+                        width = ref.length() - prefix.length();
+                    }
+                }
+
+                // autoincrement until the generated reference is unique
+                do { identifier.setValue(String.format("%s%0" + width + "d", prefix, ++num));
+                } while (doesRecordExist(c, table, identifier));
+            }
+        } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
+    }
 }
