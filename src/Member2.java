@@ -101,15 +101,15 @@ public class Member2 implements Application {
                 "FROM train t LEFT JOIN traincall c ON t.trainno = c.trainno AND c.arrat >= ? AND c.arrat < DATE_ADD(?, INTERVAL 1 DAY) LEFT JOIN platform p ON c.platno = p.platno ";
         String groupBy = "GROUP BY t.trainno";
         String tail = "ORDER BY Call_Count DESC, t.trainno ASC;";
-        String train = "SELECT ROW_NUMBER() OVER (ORDER BY t.trainno ASC) row_num, " +
+        String train = "SELECT ROW_NUMBER() OVER (ORDER BY t.traintyp ASC, t.trainno ASC) row_num, " +
                 "t.trainno AS Train_Reference, t.label AS Label, t.traintyp AS Train_Type, " +
                 "p.cars AS Car_Count, p.paxcap AS Passenger_Capacity, " +
                 "s.dutytype AS Duty_Type, s.loadton AS Payload_Capacity, if(t.active = 1, 'Active', 'Inactive') AS Active " +
                 "FROM train t LEFT JOIN passengertrain p ON t.trainno = p.trainno " +
-                "LEFT JOIN servicetrain s ON t.trainno = s.trainno ORDER BY t.trainno ASC";
+                "LEFT JOIN servicetrain s ON t.trainno = s.trainno ORDER BY t.traintyp ASC, t.trainno ASC";
         List<Filter> mandatory = List.of(
-                new Filter("c.arrat", "Start Date", "DATE", ">=", false),
-                new Filter("c.arrat", "End Date", "DATE", "<", false)
+                new Filter("c.arrat", "Start Date", "DATE", ">=", false, true),
+                new Filter("c.arrat", "End Date", "DATE", "<", false, true)
         );
         List<Filter> optional = List.of(
                 new Filter("t.trainno", "Train Reference", "VARCHAR(12)", train, "=", false),
@@ -119,7 +119,7 @@ public class Member2 implements Application {
         try (Connection c = Utils.getSqlConnection()){
             ResultSet res  = Utils.sqlSearch(c, sql, groupBy, tail, mandatory, optional);
             if (res != null) {
-                System.out.println("Report 2: Train Visit Participation by Member 2 - Richmond Salvador");
+                System.out.println("\nReport 2: Train Visit Participation by Member 2 - Richmond Salvador");
                 System.out.printf("Period: %s to %s (both dates are inclusive)\n", mandatory.get(0).getValue(), mandatory.get(1).getValue());
                 System.out.println("Date basis: arrival time of each call");
                 System.out.println("Filters:");
@@ -138,7 +138,7 @@ public class Member2 implements Application {
                 "LEFT JOIN servicetrain s ON t.trainno = s.trainno ";
         String tail = "ORDER BY t.trainno ASC;";
         List<Filter> filters = List.of(
-                new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "LIKE", false),
+                new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "=", false),
                 new Filter("t.label", "Train Label", "VARCHAR(80)", "LIKE", false),
                 new Filter("t.traintyp", "Train Type", "VARCHAR(12)", "SELECT ROW_NUMBER() OVER (ORDER BY traintyp ASC) AS row_num, traintyp AS Train_Type, typedes AS Description FROM reftraintype", "=", false),
                 new Filter("t.active", "Train Activation Status", "TINYINT", new String[]{"1", "0"}, "=", false),
@@ -160,8 +160,8 @@ public class Member2 implements Application {
                 "FROM servicetask s JOIN servicetrain t ON s.trainno = t.trainno WHERE 1=1 ";
         String tail = "ORDER BY s.taskdate DESC, s.taskno ASC;";
         List<Filter> filters = List.of(
-                new Filter("s.taskno", "Task Reference", "VARCHAR(16)", "LIKE", false),
-                new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "LIKE", false),
+                new Filter("s.taskno", "Task Reference", "VARCHAR(16)", "=", false),
+                new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "=", false),
                 new Filter("s.taskdate", "Task Date", "DATE PAST", "=", false),
                 new Filter("s.tasktype", "Task Type", "VARCHAR(15)", "SELECT ROW_NUMBER() OVER (ORDER BY tasktype ASC) AS row_num, tasktype AS Task_Type, taskdes AS Description FROM reftasktype", "=", false)
         );
@@ -282,33 +282,30 @@ public class Member2 implements Application {
             c.setAutoCommit(false);
             List<Field> mainValues = List.of(fields.get("Train Label"), fields.get("Train Type"), fields.get("Train Activation"), fields.get("Revision"), ref);
             boolean main = Utils.modifyTable(c, mainUpdate, mainValues);
-            boolean sub = false, del = true;
+            if (!main) {c.rollback(); return false;}
+            boolean sub = false;
 
-            if (main && "Passenger".equalsIgnoreCase(type)) {
+            if ("Passenger".equalsIgnoreCase(type)) {
                 List<Field> subValues = List.of(fields.get("Number of Cars"), fields.get("Passenger Capacity"), fields.get("Revision"), ref);
-                if (hasTypeChange) {
-                    if (Utils.safeDeleteRecord(c, "servicetrain", new String[]{"traincall", "servicetask"}, ref)) {
-                        String insert = "INSERT INTO passengertrain(cars, paxcap, revno, trainno) VALUES (?, ?, ?, ?);";
-                        Utils.modifyTable(c, insert, subValues);
-                    }
+                if (hasTypeChange && Utils.safeDeleteRecord(c, "servicetrain", new String[]{"traincall", "servicetask"}, ref)) {
+                    String insert = "INSERT INTO passengertrain(cars, paxcap, revno, trainno) VALUES (?, ?, ? + 1, ?);";
+                    sub = Utils.modifyTable(c, insert, subValues);
                 } else {
                     String subUpdate = "UPDATE passengertrain SET cars = ?, paxcap = ?, revno = revno + 1 WHERE revno = ? AND trainno = ?;";
                     sub = Utils.modifyTable(c, subUpdate, subValues);
                 }
-            } else if (main && "Service".equalsIgnoreCase(type)) {
-                List<Field> subValues = List.of(fields.get("Duty Type"), fields.get("Load Capacity"), fields.get("Revision"), fields.get("Train Reference"));
-                if (hasTypeChange) {
-                    if (Utils.safeDeleteRecord(c, "passengertrain", new String[]{"traincall"}, ref)) {
-                        String insert = "INSERT INTO servicetrain(dutytype, loadton, revno, trainno) VALUES (?, ?, ?, ?);";
-                        Utils.modifyTable(c, insert, subValues);
-                    }
+            } else if ("Service".equalsIgnoreCase(type)) {
+                List<Field> subValues = List.of(fields.get("Duty Type"), fields.get("Load Capacity"), fields.get("Revision"), ref);
+                if (hasTypeChange && Utils.safeDeleteRecord(c, "passengertrain", new String[]{"traincall", "servicetask"}, ref)) {
+                    String insert = "INSERT INTO servicetrain(dutytype, loadton, revno, trainno) VALUES (?, ?, ? + 1, ?);";
+                    sub = Utils.modifyTable(c, insert, subValues);
                 } else {
                     String subUpdate = "UPDATE servicetrain SET dutytype = ?, loadton = ?, revno = revno + 1 WHERE revno = ? AND trainno = ?;";
                     sub = Utils.modifyTable(c, subUpdate, subValues);
                 }
             }
 
-            if (main && sub) {
+            if (sub) {
                 c.commit();
                 Utils.displaySuccess(String.format("%s has been successfully updated!", ref.getValue()));
                 return true;
