@@ -6,6 +6,7 @@ public class Field {
     private final String label;
     private final String type;
     private final JDBCType sqlType;
+    private final boolean required;
     private Object value;
 
     public Field(String name, String label, String type) {
@@ -13,6 +14,16 @@ public class Field {
         this.label = label.trim();
         this.type = type.trim().toUpperCase();
         this.sqlType = getJdbcType(type);
+        this.required = false;
+        this.value = null;
+    }
+
+    public Field(String name, String label, String type, boolean required) {
+        this.name = name.trim();
+        this.label = label.trim();
+        this.type = type.trim().toUpperCase();
+        this.sqlType = getJdbcType(type);
+        this.required = required;
         this.value = null;
     }
 
@@ -61,5 +72,9 @@ public class Field {
         if (target == null || fields == null) return null;
         for (Field f : fields) if (target.equalsIgnoreCase(f.getLabel())) return f;
         return null;
+    }
+
+    public boolean isRequired() {
+        return required;
     }
 }

@@ -54,6 +54,24 @@ public class Filter extends Field {
      * @param type the data type of the field in the database
      * @param operator the logical operator to be used (e.g. LIKE, IS, =, !=, <, <=, >=, >=)
      * @param isHaving true if the filter is imposed on the HAVING clause, false otherwise if it is imposed in the WHERE clause
+     * @param required true if the filter is required, false otherwise
+     */
+    public Filter(String fieldName, String label, String type, String operator, boolean isHaving, boolean required) {
+        super(fieldName, label, type, required);
+        this.options = null;
+        this.referenceSql = null;
+        this.operator = operator;
+        this.isHaving = isHaving;
+    }
+
+    /**
+     * Creates a filter object with the specified values.
+     *
+     * @param fieldName the name of the field/column in the database
+     * @param label the name to be displayed in the filter menu
+     * @param type the data type of the field in the database
+     * @param operator the logical operator to be used (e.g. LIKE, IS, =, !=, <, <=, >=, >=)
+     * @param isHaving true if the filter is imposed on the HAVING clause, false otherwise if it is imposed in the WHERE clause
      */
     public Filter(String fieldName, String label, String type, String operator, boolean isHaving) {
         super(fieldName, label, type);

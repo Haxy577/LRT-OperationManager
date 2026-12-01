@@ -326,8 +326,24 @@ public class Utils {
         List<String> menu = new ArrayList<>();
         for (Field f : fields) {
             String label = f.getLabel();
+            String paddedLabel;
+
+            if (f.isRequired()) {
+                paddedLabel = String.format("%-25s", label + " *");
+                paddedLabel = paddedLabel.replace(" *", " " + RED + "*" + RESET);
+            } else {
+                paddedLabel = String.format("%-25s", label);
+            }
+
             Object val = f.getValue();
-            menu.add(String.format("%-25s -> %s", label, val == null ? "None" : val.toString()));
+            String displayValue;
+            if (val == null) {
+                displayValue = "None";
+            } else {
+                displayValue = val.toString();
+            }
+
+            menu.add(paddedLabel + " -> " + displayValue);
         }
         menu.add("Reset");
         menu.add("Confirm");

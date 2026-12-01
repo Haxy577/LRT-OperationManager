@@ -56,11 +56,11 @@ public class Member3 implements Application{
 
     private void createTrainCall() {
         List<Field> fields = new ArrayList<>();
-        fields.add(new Field("callno", "Call Reference", "VARCHAR(16)"));
-        fields.add(new Field("trainno", "Train Reference", "VARCHAR(12)"));
-        fields.add(new Field("platno", "Platform Reference", "VARCHAR(12)"));
-        fields.add(new Field("arrat", "Arrival Time", "DATETIME PAST"));
-        fields.add(new Field("remarks", "Remarks", "VARCHAR(255)"));
+        fields.add(new Field("callno", "Call Reference", "VARCHAR(16)", true));
+        fields.add(new Field("trainno", "Train Reference", "VARCHAR(12)", true));
+        fields.add(new Field("platno", "Platform Reference", "VARCHAR(12)", true));
+        fields.add(new Field("arrat", "Arrival Time", "DATETIME PAST", true));
+        fields.add(new Field("remarks", "Remarks", "VARCHAR(255)", false));
         try (Connection c = Utils.getSqlConnection()) {
             while (true) {
                 List<String> options = Utils.createModifiableMenu(fields);
@@ -428,8 +428,8 @@ public class Member3 implements Application{
     }
 
     private void generateReport3() {
-        Filter startFilter = new Filter("tc.arrat", "Start Arrival Date", "DATE", ">=", false);
-        Filter endFilter = new Filter("tc.arrat", "End Arrival Date", "DATE", "<", false);
+        Filter startFilter = new Filter("tc.arrat", "Start Arrival Date", "DATE", ">=", false, true);
+        Filter endFilter = new Filter("tc.arrat", "End Arrival Date", "DATE", "<", false, true);
         Filter stnFilter = new Filter("s.stncode", "Station Code", "VARCHAR(8)", "=", false);
         Filter platFilter = new Filter("p.platno", "Platform Reference", "VARCHAR(12)", "=", false);
         Filter dirFilter = new Filter("p.directn", "Direction", "VARCHAR(15)", new String[]{"Northbound", "Southbound"}, "=", false);
@@ -638,10 +638,10 @@ public class Member3 implements Application{
         fields.put("Call Reference", new Field("callno", "Call Reference", "VARCHAR(16)"));
         fields.put("Train Reference", new Field("trainno", "Train Reference", "VARCHAR(12)"));
         fields.put("Platform Reference", new Field("platno", "Platform Reference", "VARCHAR(12)"));
-        fields.put("Arrival Time", new Field("arrat", "Arrival Time", "DATETIME PAST"));
-        fields.put("Departure Time", new Field("depat", "Departure Time", "DATETIME PAST"));
+        fields.put("Arrival Time", new Field("arrat", "Arrival Time", "DATETIME PAST", true));
+        fields.put("Departure Time", new Field("depat", "Departure Time", "DATETIME PAST", true));
         fields.put("Status", new Field("status", "Status", "VARCHAR(15)"));
-        fields.put("Remarks", new Field("remarks", "Remarks", "VARCHAR(255)"));
+        fields.put("Remarks", new Field("remarks", "Remarks", "VARCHAR(255)", false));
         fields.put("Revision", new Field("revno", "Revision", "INT"));
         return fields;
     }
