@@ -138,15 +138,26 @@ public class Member3 implements Application{
         Filter endDateFilter = new Filter("tc.arrat", "End Arrival Date", "DATE", "<", false);
         List<Filter> filters = List.of(
             new Filter("tc.callno", "Call Reference", "VARCHAR(16)", "LIKE", false),
-            new Filter("tc.trainno", "Train Reference", "VARCHAR(12)", "LIKE", false),
-            new Filter("p.stncode", "Station Code", "VARCHAR(8)", "LIKE", false),
-            new Filter("tc.platno", "Platform Reference", "VARCHAR(12)", "LIKE", false),
+            new Filter("tc.trainno", "Train Reference", "VARCHAR(12)",
+                "SELECT ROW_NUMBER() OVER (ORDER BY trainno ASC) AS row_num, " +
+                "trainno, label, traintyp, IF(active = 1, 'Active', 'Inactive') AS status " +
+                "FROM train ORDER BY trainno ASC", "=", false),
+            new Filter("p.stncode", "Station Code", "VARCHAR(8)",
+                "SELECT ROW_NUMBER() OVER (ORDER BY s.stncode ASC) AS row_num, " +
+                "s.stncode, s.stnname, b.brgyname, s.address, IF(s.active = 1, 'Active', 'Inactive') AS status " +
+                "FROM station s JOIN refbarangay b ON s.brgycode = b.brgycode " +
+                "ORDER BY s.stncode ASC", "=", false),
+            new Filter("tc.platno", "Platform Reference", "VARCHAR(12)",
+                "SELECT ROW_NUMBER() OVER (ORDER BY p.stncode ASC, p.directn ASC, p.platno ASC) AS row_num, " +
+                "p.platno, s.stncode, s.stnname, p.platname, p.directn, p.capacity, " +
+                "IF(p.active = 1, 'Active', 'Inactive') AS status " +
+                "FROM platform p JOIN station s ON p.stncode = s.stncode " +
+                "ORDER BY p.stncode ASC, p.directn ASC, p.platno ASC", "=", false),
             new Filter("p.directn", "Direction", "VARCHAR(15)", new String[]{"Northbound", "Southbound"}, "=", false),
             new Filter("tc.status", "State / Status", "VARCHAR(15)", new String[]{"Arrived", "Departed"}, "=", false),
             new Filter("tc.arrat", "Start Arrival Date", "DATE", ">=", false),
             endDateFilter
         );
-
         try (Connection c = Utils.getSqlConnection()) {
             List<Filter> configured = Utils.configureFilters(c, null, filters);
             if (configured == null) 
@@ -459,7 +470,7 @@ public class Member3 implements Application{
             endFilter.setValue(java.sql.Date.valueOf(endDate.toLocalDate().plusDays(1)));
 
             StringBuilder query = new StringBuilder(
-                "SELECT s.stncode, LEFT(s.stnname, 15) AS stnname, p.platno, LEFT(p.platname, 32) AS platname, p.directn, p.capacity, tc.status, " +
+                "SELECT s.stncode, LEFT(s.stnname, 12) AS stnname, p.platno, LEFT(p.platname, 32) AS platname, p.directn, p.capacity, tc.status, " +
                 "CAST(COUNT(tc.callno) AS CHAR(9)) AS callcount, CAST(COUNT(DISTINCT tc.trainno) AS CHAR(10)) AS traincount, " +
                 "MIN(tc.arrat) AS earliestarrival, MAX(tc.depat) AS latestdeparture " +
                 "FROM traincall tc " +

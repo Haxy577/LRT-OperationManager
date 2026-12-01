@@ -393,7 +393,10 @@ public class Utils {
                     return configured;
                 }
                 default -> {
-                    choice = choice.substring(0, choice.indexOf("->")).trim();
+                    choice = choice.substring(0, choice.indexOf("->"))
+                                   .replaceAll("\u001b\\[[;\\d]*m", "") // remove ANSI color codes
+                                   .replace("*", "")                    // remove required asterisk
+                                   .trim();
                     Filter filter = null;
                     for (Filter f : filters) if (f.getLabel().equalsIgnoreCase(choice)) filter = f;
                     if (filter == null) continue;
