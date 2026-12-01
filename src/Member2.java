@@ -656,7 +656,7 @@ public class Member2 implements Application {
                         c.setAutoCommit(false);
 
                         // check if train is still eligible
-                        String train = "SELECT active FROM train WHERE trainno = ?";
+                        String train = "SELECT t.active FROM train t JOIN servicetrain s ON t.trainno = s.trainno WHERE t.trainno = ?";
                         Field trainNo = fields.get("Train Reference");
                         try (PreparedStatement ps = c.prepareStatement(train)) {
                             ps.setObject(1, trainNo.getValue(), trainNo.getSqlType());
