@@ -136,7 +136,7 @@ public class Member1 implements Application {
                  ResultSet rs = ps.executeQuery()) {
 
                 System.out.println("\n==============================================");
-                System.out.println("REPORT 1: Train Arrivals by Station - Member 1");
+                System.out.println("REPORT 1: Train Arrivals by Station - John Paul Ong-Hay (Member 1)");
                 System.out.println("Dates (inclusive): " + startDate.getValue() + " to " + inclusiveEnd);
                 System.out.println("Date basis: Train arrival timestamp (ARRAT)");
                 System.out.println("Station: " + (station.getValue() == null ? "All" : station.getValue()));
@@ -394,7 +394,7 @@ public class Member1 implements Application {
                         new Filter("p.platno", "Platform Reference", "VARCHAR(12)", "LIKE", false),
                         new Filter("p.platname", "Platform Name", "VARCHAR(50)", "LIKE", false),
                         new Filter("p.directn", "Direction", "VARCHAR(10)", new String[]{"Northbound", "Southbound"}, "LIKE", false),
-                        new Filter("p.active", "Platform Activation Status", "TINYINT", new String[]{"1", "0"}, "=", false),
+                        new Filter("p.active", "Platform Activation", "TINYINT", new String[]{"1", "0"}, "=", false),
                         stnCode
                 );  
                 sql = "SELECT ROW_NUMBER() OVER (ORDER BY p.platno ASC) AS row_num, " +
@@ -447,7 +447,7 @@ public class Member1 implements Application {
         fields.add(new Field("stncode", "Station Code", "VARCHAR(8)", true));
         fields.add(new Field("platname", "Platform Name", "VARCHAR(80)", true));
         fields.add(new Field("capacity", "Capacity", "UNSIGNED INT", true));
-        fields.add(new Field("active", "Active", "TINYINT"));
+        fields.add(new Field("active", "Active", "TINYINT", true));
 
         try (Connection c = Utils.getSqlConnection()) {
             while (true) {
