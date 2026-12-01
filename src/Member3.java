@@ -140,16 +140,16 @@ public class Member3 implements Application{
             new Filter("tc.callno", "Call Reference", "VARCHAR(16)", "LIKE", false),
             new Filter("tc.trainno", "Train Reference", "VARCHAR(12)",
                 "SELECT ROW_NUMBER() OVER (ORDER BY trainno ASC) AS row_num, " +
-                "trainno, label, traintyp, IF(active = 1, 'Active', 'Inactive') AS status " +
+                "trainno, LEFT(label, 35) AS label, traintyp, IF(active = 1, 'Active', 'Inactive') AS status " +
                 "FROM train ORDER BY trainno ASC", "=", false),
             new Filter("p.stncode", "Station Code", "VARCHAR(8)",
                 "SELECT ROW_NUMBER() OVER (ORDER BY s.stncode ASC) AS row_num, " +
-                "s.stncode, s.stnname, b.brgyname, s.address, IF(s.active = 1, 'Active', 'Inactive') AS status " +
+                "s.stncode, LEFT(s.stnname, 15) AS stnname, LEFT(b.brgyname, 20) AS brgyname, LEFT(s.address, 55) AS address, IF(s.active = 1, 'Active', 'Inactive') AS status " +
                 "FROM station s JOIN refbarangay b ON s.brgycode = b.brgycode " +
                 "ORDER BY s.stncode ASC", "=", false),
             new Filter("tc.platno", "Platform Reference", "VARCHAR(12)",
                 "SELECT ROW_NUMBER() OVER (ORDER BY p.stncode ASC, p.directn ASC, p.platno ASC) AS row_num, " +
-                "p.platno, s.stncode, s.stnname, p.platname, p.directn, p.capacity, " +
+                "p.platno, s.stncode, LEFT(s.stnname, 15) AS stnname, LEFT(p.platname, 32) AS platname, p.directn, p.capacity, " +
                 "IF(p.active = 1, 'Active', 'Inactive') AS status " +
                 "FROM platform p JOIN station s ON p.stncode = s.stncode " +
                 "ORDER BY p.stncode ASC, p.directn ASC, p.platno ASC", "=", false),
@@ -435,7 +435,7 @@ public class Member3 implements Application{
             }
 
             if (Utils.safeDeleteRecord(c, "traincall", null, identifierField)) {
-                System.out.println("Train Call successfully deleted!");
+                Utils.displaySuccess("Train Call successfully deleted!");
             }
         } catch (SQLException e) {
             Utils.displayDatabaseError(null, e);
@@ -545,7 +545,7 @@ public class Member3 implements Application{
             // }
             case "trainno" -> {
                 String sql = "SELECT ROW_NUMBER() OVER (ORDER BY trainno ASC) AS row_num, " +
-                             "trainno, label, traintyp, IF(active = 1, 'Active', 'Inactive') AS eligibility " +
+                             "trainno, LEFT(label, 35) AS label, traintyp, IF(active = 1, 'Active', 'Inactive') AS eligibility " +
                              "FROM train WHERE active = 1 " +
                              "ORDER BY trainno ASC;"; 
                 try (PreparedStatement ps = c.prepareStatement(sql);
@@ -561,7 +561,7 @@ public class Member3 implements Application{
             }
             case "platno" -> {
                 String sql = "SELECT ROW_NUMBER() OVER (ORDER BY s.stncode ASC, p.directn ASC) AS row_num, " +
-                             "p.platno, s.stncode, s.stnname, p.platname, p.directn, " +
+                             "p.platno, s.stncode, LEFT(s.stnname, 15) AS stnname, LEFT(p.platname, 32) AS platname, p.directn, " +
                              "p.capacity AS registered_capacity_ref, 'Active' AS eligibility " +
                              "FROM platform p JOIN station s ON p.stncode = s.stncode " +
                              "WHERE p.active = 1 AND s.active = 1 " +
