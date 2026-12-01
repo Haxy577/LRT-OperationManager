@@ -505,9 +505,9 @@ public class Member2 implements Application {
         try (Connection c = Utils.getSqlConnection()) {
             while (true) {
                 List<Field> active = new ArrayList<>();
-                active.add(fields.get("Train Reference"));
                 active.add(fields.get("Train Label"));
                 active.add(fields.get("Train Type"));
+
                 Field typ = fields.get("Train Type");
                 String type = typ == null || typ.getValue() == null ? null : typ.getValue().toString();
 
@@ -585,14 +585,18 @@ public class Member2 implements Application {
 
         try {
             c.setAutoCommit(false);
+            String typ = Field.searchByName("traintyp", fields) == null ? null : Field.searchByName("traintyp", fields).getValue().toString();
+
+            // generate reference based on type
+            Field ref = Field.searchByName("trainno", fields);
+            Utils.getNextReference("train", ref, "Passenger".equalsIgnoreCase(typ) ? "TR" : "SV", 5);
 
             List<Field> inserts = List.of(
-                    Field.searchByName("trainno", fields),
+                    ref,
                     Field.searchByName("label", fields),
                     Field.searchByName("traintyp", fields)
             );
 
-            String typ = Field.searchByName("traintyp", fields) == null ? null : Field.searchByName("traintyp", fields).getValue().toString();
             boolean main = Utils.modifyTable(c, sqlTrain, inserts);
             boolean sub = false;
 
@@ -635,8 +639,11 @@ public class Member2 implements Application {
         fields.put("Duration in Hours", new Field("hours", "Duration in Hours", "DECIMAL(8,2) UNSIGNED"));
         fields.put("Details", new Field("details", "Details", "VARCHAR(255)"));
 
+        List<Field> active = new ArrayList<>(fields.values());
+        active.remove(fields.get("Task Reference"));
+
         while (true) {
-            List<String> menu = Utils.createModifiableMenu(new ArrayList<>(fields.values()));
+            List<String> menu = Utils.createModifiableMenu(active);
             String prompt = "Modify every field, then choose 'Confirm' afterwards:";
             String choice = Utils.displayMenu(prompt, menu.toArray(new String[0]));
 
@@ -645,7 +652,7 @@ public class Member2 implements Application {
                     case "Return" -> {return;}
                     case "Reset" -> {for (Field f : fields.values()) f.setValue(null);}
                     case "Confirm" -> {
-                        if (!Utils.checkAllFields(new ArrayList<>(fields.values()))) continue;
+                        if (!Utils.checkAllFields(active)) continue;
                         c.setAutoCommit(false);
 
                         // check if train is still eligible
@@ -665,6 +672,9 @@ public class Member2 implements Application {
                                 continue;
                             }
                         }
+
+                        // generate reference
+                        Utils.getNextReference("servicetask", fields.get("Task Reference"), "TK", 7);
 
                         boolean res = Utils.modifyTable(c, sql, new ArrayList<>(fields.values()));
                         if (res) {
