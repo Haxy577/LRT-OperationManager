@@ -287,7 +287,11 @@ public class Member2 implements Application {
 
             if ("Passenger".equalsIgnoreCase(type)) {
                 List<Field> subValues = List.of(fields.get("Number of Cars"), fields.get("Passenger Capacity"), fields.get("Revision"), ref);
-                if (hasTypeChange && Utils.safeDeleteRecord(c, "servicetrain", new String[]{"traincall", "servicetask"}, ref)) {
+                if (hasTypeChange) {
+                    if (!Utils.safeDeleteRecord(c, "servicetrain", new String[]{"traincall", "servicetask"}, ref)) {
+                        c.rollback();
+                        return false;
+                    }
                     String insert = "INSERT INTO passengertrain(cars, paxcap, revno, trainno) VALUES (?, ?, ? + 1, ?);";
                     sub = Utils.modifyTable(c, insert, subValues);
                 } else {
@@ -296,7 +300,11 @@ public class Member2 implements Application {
                 }
             } else if ("Service".equalsIgnoreCase(type)) {
                 List<Field> subValues = List.of(fields.get("Duty Type"), fields.get("Load Capacity"), fields.get("Revision"), ref);
-                if (hasTypeChange && Utils.safeDeleteRecord(c, "passengertrain", new String[]{"traincall", "servicetask"}, ref)) {
+                if (hasTypeChange) {
+                    if (!Utils.safeDeleteRecord(c, "passengertrain", new String[]{"traincall", "servicetask"}, ref)) {
+                        c.rollback();
+                        return false;
+                    }
                     String insert = "INSERT INTO servicetrain(dutytype, loadton, revno, trainno) VALUES (?, ?, ? + 1, ?);";
                     sub = Utils.modifyTable(c, insert, subValues);
                 } else {
