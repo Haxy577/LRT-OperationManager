@@ -684,7 +684,7 @@ public class Utils {
 
     /**
      * Checks if the specified field and value combination exists within the
-     * specified table
+     * specified table. It strips any sql alias from the provided field name (e.g. t.trainno -> trainno)
      *
      * @param c connection to database
      * @param table the name of the table in the database
@@ -693,7 +693,9 @@ public class Utils {
      */
     public static boolean doesRecordExist(Connection c, String table, Field field) {
         if (c == null || table == null || field == null) return false;
-        String sql = String.format("SELECT 1 FROM %s WHERE %s = ?;", table, field.getName());
+        String col = field.getName();
+        col = col.indexOf('.') == -1 ? col : col.substring(col.indexOf('.') + 1);
+        String sql = String.format("SELECT 1 FROM %s WHERE %s = ?;", table, col);
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setObject(1, field.getValue(), field.getSqlType());
             return ps.executeQuery().next();
