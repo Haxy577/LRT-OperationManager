@@ -54,13 +54,17 @@ public class Member2 implements Application {
                     String.format("Edit %s", selected != null ? selected.getValue() : "Train"),
                     String.format("Delete %s", selected != null ? selected.getValue() : "Train")
             ));
-            if (selected != null) menu.add("Reset Selection");
+            if (selected != null) {
+                menu.add(String.format("View %s Details", selected.getValue()));
+                menu.add("Reset Selection");
+            }
             menu.add("Return");
             String choice = Utils.displayMenu(prompt, menu.toArray(new String[0]));
             if (choice.contains("Create")) createTrain();
             else if (choice.contains("Search")) searchTrain();
             else if (choice.contains("Edit")) updateTrain();
             else if (choice.contains("Delete")) deleteTrain();
+            else if (choice.contains("View")) displaySelected();
             else if (choice.contains("Reset Selection")) selected = null;
             else {
                 selected = null;
@@ -143,11 +147,11 @@ public class Member2 implements Application {
     }
 
     private void searchTask() {
-        String sql = "SELECT ROW_NUMBER() OVER (ORDER BY s.taskdate ASC, s.taskno ASC) row_num, " +
-                "s.taskno AS Task_Reference, s.taskdate AS Task_Date, s.tasktype AS Task_Type, s.hours AS Duration, " +
+        String sql = "SELECT ROW_NUMBER() OVER (ORDER BY s.taskdate DESC, s.taskno ASC) row_num, " +
+                "s.taskno AS Task_Reference, s.taskdate AS Task_Date, s.tasktype AS Task_Type, s.hours AS Duration_In_Hours, " +
                 "t.trainno AS Train_Reference, t.dutytype AS Duty_Type, t.loadton AS Payload_Capacity, s.details AS Details " +
                 "FROM servicetask s JOIN servicetrain t ON s.trainno = t.trainno WHERE 1=1 ";
-        String tail = "ORDER BY s.taskdate ASC, s.taskno ASC;";
+        String tail = "ORDER BY s.taskdate DESC, s.taskno ASC;";
         List<Filter> filters = List.of(
                 new Filter("s.taskno", "Task Reference", "VARCHAR(16)", "LIKE", false),
                 new Filter("t.trainno", "Train Reference", "VARCHAR(12)", "LIKE", false),
@@ -716,5 +720,51 @@ public class Member2 implements Application {
             }
             case "taskdate", "hours", "details" -> Utils.updateValue(field);
         }
+    }
+
+    private void displaySelected() {
+        if (selected == null) return;
+        String train = "SELECT t.trainno AS Train_Reference, t.label AS Label, t.traintyp AS Train_Type, " +
+                "p.cars AS Car_Count, p.paxcap AS Passenger_Capacity, " +
+                "s.dutytype AS Duty_Type, s.loadton AS Payload_Capacity, if(t.active = 1, 'Active', 'Inactive') AS Active " +
+                "FROM train t LEFT JOIN passengertrain p ON t.trainno = p.trainno " +
+                "LEFT JOIN servicetrain s ON t.trainno = s.trainno WHERE t.trainno = ?;";
+        String calls = "SELECT callno AS Call_Reference, trainno AS Train_Reference, platno AS Platform_Number, " +
+                "arrat AS Arrival_Time, depat AS Departure_Time, status AS Status, remarks AS Remarks " +
+                "FROM traincall WHERE trainno = ? ORDER BY arrat DESC, callno ASC;";
+        String tasks = "SELECT taskno AS Task_Reference, trainno AS Train_Reference, taskdate AS Task_Date, " +
+                "tasktype AS Task_Type, hours AS Duration_In_Hours, details AS Details " +
+                "FROM servicetask WHERE trainno = ? ORDER BY taskdate DESC, taskno ASC;";
+
+        try (Connection c = Utils.getSqlConnection()) {
+            if (c == null) return;
+
+            // make sure that the record still exists
+            if (!Utils.doesRecordExist(c, "train", selected)) {
+                Utils.displayDatabaseError("DELETE", null);
+                selected = null;
+                return;
+            }
+
+            // show the train details
+            System.out.println();
+            try (PreparedStatement ps = Utils.prepareStatement(c, train, new Field[]{selected})) {
+                Utils.displaySqlResult(String.format("%s Details", selected.getValue()), ps.executeQuery());
+            }
+
+            // show traincalls of the selected train
+            System.out.println();
+            try (PreparedStatement ps = Utils.prepareStatement(c, calls, new Field[]{selected})) {
+                Utils.displaySqlResult(String.format("Train Call Records of %s", selected.getValue()), ps.executeQuery());
+            } System.out.println("Note: no records only means that there are no calls recorded, not that no movement occurred");
+
+            // show servicetasks assigned to train only if its a service train
+            System.out.println();
+            if (Utils.doesRecordExist(c, "servicetrain", selected)) {
+                try (PreparedStatement ps = Utils.prepareStatement(c, tasks, new Field[]{selected})) {
+                    Utils.displaySqlResult(String.format("Service Tasks Assigned To %s", selected.getValue()), ps.executeQuery());
+                } System.out.println("Note: no records does not mean no task was performed outside stations");
+            } else System.out.println("Service Tasks: Not applicable since this is a passenger train");
+        } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
 }
