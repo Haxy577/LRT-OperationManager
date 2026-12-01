@@ -17,6 +17,7 @@ public class Utils {
     private static int PORT;
     private static final int PADDING = 2;
     public static final Scanner SCANNER = new Scanner(System.in);
+    public static final int MAX_WIDTH = 75;
 
     public static final String RESET = "\u001b[0m";
     public static final String BOLD = "\u001b[1m";
@@ -110,7 +111,9 @@ public class Utils {
         if (options == null || options.length < 1) {
             System.err.println("The provided options cannot be null nor empty");
             return "";
-        } return options[getIntChoice(prompt, options)];
+        }
+        System.out.println();
+        return options[getIntChoice(prompt, options)];
     }
 
     /**
@@ -127,7 +130,7 @@ public class Utils {
         LinkedHashMap<String, Integer> sizes = new LinkedHashMap<>(count);
         for (int i = 1; i <= count; i++) {
             String name = data.getColumnLabel(i);
-            int size = Math.max(data.getColumnDisplaySize(i), name.length()) + padding;
+            int size = Math.min(MAX_WIDTH, Math.max(data.getColumnDisplaySize(i), name.length()) + padding);
             sizes.put(name, size);
         } return sizes;
     }
@@ -552,6 +555,7 @@ public class Utils {
             return null;
         type = type.trim().toUpperCase();
         boolean isUnsigned = type.contains("UNSIGNED");
+        boolean isPositive = type.contains("POSITIVE");
         boolean noFuture = type.contains("PAST");
         String error = "";
 
@@ -563,6 +567,11 @@ public class Utils {
             if (type.contains("INT")) {
                 error = "INT";
                 long val = Long.parseLong(input);
+
+                if (isPositive && val <= 0) {
+                    displayInputError("POSITIVE");
+                    return null;
+                }
 
                 if (type.contains("TINYINT")) {
                     if ((isUnsigned && val <= 255) || (!isUnsigned && val >= -128 && val <= 127)) return (int) val;
@@ -606,9 +615,12 @@ public class Utils {
                     displayInputError("PRECISION");
                     return null;
                 }
-                return new BigDecimal(input);
-            } else
-                return null;
+                double val = Double.parseDouble(input);
+                if (isPositive && val <= 0) {
+                    displayInputError("POSITIVE");
+                    return null;
+                } return val;
+            } else return null;
         } catch (Exception e) {
             displayInputError(error);
             return null;
@@ -628,6 +640,7 @@ public class Utils {
             case "DATETIME" -> "Please input a date and time in this format (YYYY-MM-DD HH:MM:SS)";
             case "IDENTIFIER" -> "Please input a different value, this already exists in the database";
             case "SIGNED" -> "Please input a positive number";
+            case "POSITIVE" -> "Please input a number greater than 0";
             case "NO_RECORD" -> "Please input an identifier for an existing record in the database";
             case "LENGTH" -> "Please input a shorter text";
             case "DELETE" -> "Cannot delete the record due to it being referenced in other table(s)";
@@ -697,7 +710,7 @@ public class Utils {
 
     /**
      * Checks if the specified field and value combination exists within the
-     * specified table
+     * specified table. It strips any sql alias from the provided field name (e.g. t.trainno -> trainno)
      *
      * @param c connection to database
      * @param table the name of the table in the database
@@ -706,7 +719,9 @@ public class Utils {
      */
     public static boolean doesRecordExist(Connection c, String table, Field field) {
         if (c == null || table == null || field == null) return false;
-        String sql = String.format("SELECT 1 FROM %s WHERE %s = ?;", table, field.getName());
+        String col = field.getName();
+        col = col.indexOf('.') == -1 ? col : col.substring(col.indexOf('.') + 1);
+        String sql = String.format("SELECT 1 FROM %s WHERE %s = ?;", table, col);
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setObject(1, field.getValue(), field.getSqlType());
             return ps.executeQuery().next();
@@ -885,5 +900,41 @@ public class Utils {
             Utils.displayDatabaseError(null, e);
             return new LinkedHashMap<>();
         }
+    }
+
+    /**
+     * Obtains the next reference for the given identifier field similar to the autoincrement feature of SQL databases.
+     *
+     * @param table the table of the identifier field
+     * @param identifier the identifier field to obtain the next reference for
+     * @param prefix the expected prefix of the reference
+     * @param defaultWidth the default width to use if the reference is not found (i.e. max space after prefix)
+     */
+    public static void getNextReference(String table, Field identifier, String prefix, long defaultWidth) {
+        String col = identifier.getName();
+        String sql = String.format("SELECT DISTINCT %1$s FROM %2$s WHERE %1$s LIKE ? ORDER BY LENGTH(%1$s) DESC, %1$s DESC LIMIT 1", col, table);
+
+        try (Connection c = getSqlConnection()) {
+            if (c == null) return;
+            try (PreparedStatement ps = c.prepareStatement(sql)){
+                ps.setString(1, prefix + "%");
+                ResultSet rs = ps.executeQuery();
+                long width = defaultWidth;
+                long num = 0;
+
+                if (rs.next()) {
+                    // get the next number
+                    String ref = rs.getString(1);
+                    if (ref.matches(String.format("^(%s){1}[0-9]+", prefix))) { // check that it follows the format (i.e. prefix followed by digits)
+                        num = Long.parseLong(ref.substring(prefix.length()));
+                        width = ref.length() - prefix.length();
+                    }
+                }
+
+                // autoincrement until the generated reference is unique
+                do { identifier.setValue(String.format("%s%0" + width + "d", prefix, ++num));
+                } while (doesRecordExist(c, table, identifier));
+            }
+        } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
 }
