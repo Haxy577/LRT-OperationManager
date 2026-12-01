@@ -109,11 +109,13 @@ public class Member2 implements Application {
         );
         try (Connection c = Utils.getSqlConnection()){
             ResultSet res  = Utils.sqlSearch(c, sql, groupBy, tail, mandatory, optional);
-            System.out.println("Report 2: Train Visit Participation by Member 2 - Richmond Salvador");
-            System.out.println("Filters:");
-            for (Filter f : mandatory) System.out.println(f.toString());
-            for (Filter f : optional) if (f.getValue() != null) System.out.println(f);
-            Utils.displaySqlResult("Train Visit Participation", res);
+            if (res != null) {
+                System.out.println("Report 2: Train Visit Participation by Member 2 - Richmond Salvador");
+                System.out.println("Filters:");
+                for (Filter f : mandatory) System.out.println(f.toString());
+                for (Filter f : optional) if (f.getValue() != null) System.out.println(f);
+                Utils.displaySqlResult("Train Visit Participation", res);
+            }
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
 
