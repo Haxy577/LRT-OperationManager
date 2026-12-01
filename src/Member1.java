@@ -64,8 +64,8 @@ public class Member1 implements Application {
 
     private void generateReport() {
         List<Filter> mandatory = List.of(
-                new Filter("c.arrat", "Start Date", "DATE", ">=", false),
-                new Filter("c.arrat", "End Date", "DATE", "<", false)
+                new Filter("c.arrat", "Start Date", "DATE", ">=", false, true),
+                new Filter("c.arrat", "End Date", "DATE", "<", false, true)
         );
 
         List<Filter> optional = List.of(
@@ -320,7 +320,10 @@ public class Member1 implements Application {
                     }
 
                     default -> {
-                        String key = choice.substring(0, choice.indexOf("->")).trim();
+                        String key = choice.substring(0, choice.indexOf("->"))
+                                   .replaceAll("\u001b\\[[;\\d]*m", "") // remove ANSI color codes
+                                   .replace("*", "")                    // remove required asterisk
+                                   .trim();
                         handlePlatformInput(c, fields.get(key), fields.get("Station Code"), ref);
                     }
                 }
@@ -376,28 +379,54 @@ public class Member1 implements Application {
     }
 
     private void searchPlatform() {
-        if (selectedStation == null) {
-            Utils.displayError("Please search for and select a station first.");
-            return;
-        }
+        List<Filter> filters = new ArrayList<Filter>();
+        String stationCode;
+        String sql = "";
 
-        String stationCode = selectedStation.getValue().toString().replace("'", "''");
-
-        String sql = "SELECT ROW_NUMBER() OVER (ORDER BY p.platno ASC) AS row_num, " +
-                "p.platno, p.stncode, s.stnname, p.platname, p.directn, " +
-                "p.capacity, IF(p.active = 1, 'Active', 'Inactive') AS active " +
-                "FROM `platform` p " +
-                "JOIN station s ON p.stncode = s.stncode " +
-                "WHERE p.stncode = '" + stationCode + "' ";
+        System.out.println("Search through: ");
+        System.out.println("  [1] All platforms in all stations");
+        System.out.println("  [2] Platforms in current selected station");
+        int choice = Utils.getIntInput(2);
+        switch (choice) {
+            case 1 -> {
+                Filter stnCode = new Filter("p.stncode", "Station Code", "VARCHAR(8)", "LIKE", false);
+                filters = List.of(
+                        new Filter("p.platno", "Platform Reference", "VARCHAR(12)", "LIKE", false),
+                        new Filter("p.platname", "Platform Name", "VARCHAR(50)", "LIKE", false),
+                        new Filter("p.directn", "Direction", "VARCHAR(10)", new String[]{"Northbound", "Southbound"}, "=", false),
+                        new Filter("p.active", "Platform Activation Status", "TINYINT", new String[]{"1", "0"}, "=", false),
+                        stnCode
+                );  
+                sql = "SELECT ROW_NUMBER() OVER (ORDER BY p.platno ASC) AS row_num, " +
+                    "p.platno, p.stncode, s.stnname, p.platname, p.directn, " +
+                    "p.capacity, IF(p.active = 1, 'Active', 'Inactive') AS active " +
+                    "FROM `platform` p " +
+                    "JOIN station s ON p.stncode = s.stncode ";
+            }
+            case 2 -> {
+                if (selectedStation == null) {
+                    Utils.displayError("Please search for and select a station first.");
+                    return;
+                }
+                stationCode = selectedStation.getValue().toString().replace("'", "''");
+                filters = List.of(
+                        new Filter("p.platno", "Platform Reference", "VARCHAR(12)", "LIKE", false),
+                        new Filter("p.platname", "Platform Name", "VARCHAR(50)", "LIKE", false),
+                        new Filter("p.directn", "Direction", "VARCHAR(10)", new String[]{"Northbound", "Southbound"}, "=", false),
+                        new Filter("p.active", "Platform Activation Status", "TINYINT", new String[]{"1", "0"}, "=", false)
+                );
+                sql = "SELECT ROW_NUMBER() OVER (ORDER BY p.platno ASC) AS row_num, " +
+                    "p.platno, p.stncode, s.stnname, p.platname, p.directn, " +
+                    "p.capacity, IF(p.active = 1, 'Active', 'Inactive') AS active " +
+                    "FROM `platform` p " +
+                    "JOIN station s ON p.stncode = s.stncode " +
+                    "WHERE p.stncode = '" + stationCode + "' ";
+            }
+        }    
 
         String tail = "ORDER BY p.stncode ASC, p.directn ASC, p.platno ASC;";
 
-        List<Filter> filters = List.of(
-                new Filter("p.platno", "Platform Reference", "VARCHAR(12)", "LIKE", false),
-                new Filter("p.platname", "Platform Name", "VARCHAR(50)", "LIKE", false),
-                new Filter("p.directn", "Direction", "VARCHAR(10)", new String[]{"Northbound", "Southbound"}, "=", false),
-                new Filter("p.active", "Platform Activation Status", "TINYINT", new String[]{"1", "0"}, "=", false)
-        );
+        
 
         try (Connection c = Utils.getSqlConnection()) {
             ResultSet res = Utils.sqlSearch(c, sql, null, tail, null, filters);
@@ -414,10 +443,10 @@ public class Member1 implements Application {
     
     private void createPlatform() {
         ArrayList<Field> fields = new ArrayList<>();
-        fields.add(new Field("platno", "Platform Code", "VARCHAR(12)"));
-        fields.add(new Field("stncode", "Station Code", "VARCHAR(8)"));
-        fields.add(new Field("platname", "Platform Name", "VARCHAR(80)"));
-        fields.add(new Field("capacity", "Capacity", "UNSIGNED INT"));
+        fields.add(new Field("platno", "Platform Code", "VARCHAR(12)", true));
+        fields.add(new Field("stncode", "Station Code", "VARCHAR(8)", true));
+        fields.add(new Field("platname", "Platform Name", "VARCHAR(80)", true));
+        fields.add(new Field("capacity", "Capacity", "UNSIGNED INT", true));
         fields.add(new Field("active", "Active", "TINYINT"));
 
         try (Connection c = Utils.getSqlConnection()) {
@@ -439,7 +468,10 @@ public class Member1 implements Application {
                         return;
                     }
                     default -> {
-                        String key = choice.substring(0, choice.indexOf("->")).trim();
+                        String key = choice.substring(0, choice.indexOf("->"))
+                                   .replaceAll("\u001b\\[[;\\d]*m", "") // remove ANSI color codes
+                                   .replace("*", "")                    // remove required asterisk
+                                   .trim();
                         handlePlatformInput(c, Field.searchByLabel(key, fields), fields.get(1), fields.get(0));
                     }
                 }
@@ -614,10 +646,10 @@ public class Member1 implements Application {
 
     private void createStation() {
         ArrayList<Field> fields = new ArrayList<>();
-        fields.add(new Field("stncode", "Station Code", "VARCHAR(8)"));
-        fields.add(new Field("stnname", "Station Name", "VARCHAR(100)"));
-        fields.add(new Field("brgycode", "Barangay Code", "VARCHAR(8)"));
-        fields.add(new Field("address", "Address", "VARCHAR(180)"));
+        fields.add(new Field("stncode", "Station Code", "VARCHAR(8)", true));
+        fields.add(new Field("stnname", "Station Name", "VARCHAR(100)", true));
+        fields.add(new Field("brgycode", "Barangay Code", "VARCHAR(8)", true));
+        fields.add(new Field("address", "Address", "VARCHAR(180)", true));
 
         try (Connection c = Utils.getSqlConnection()) {
             while (true) {
@@ -634,7 +666,10 @@ public class Member1 implements Application {
                         return;
                     }
                     default -> {
-                        String key = choice.substring(0, choice.indexOf("->")).trim();
+                        String key = choice.substring(0, choice.indexOf("->"))
+                                   .replaceAll("\u001b\\[[;\\d]*m", "") // remove ANSI color codes
+                                   .replace("*", "")                    // remove required asterisk
+                                   .trim();
                         handleStationInput(c, Field.searchByLabel(key, fields), null);
                     }
                 }
@@ -828,7 +863,10 @@ public class Member1 implements Application {
                         return;
                     }
                     default -> {
-                        String key = choice.substring(0, choice.indexOf("->")).trim();
+                        String key = choice.substring(0, choice.indexOf("->"))
+                                   .replaceAll("\u001b\\[[;\\d]*m", "") // remove ANSI color codes
+                                   .replace("*", "")                    // remove required asterisk
+                                   .trim();
                         handleStationInput(c, fields.get(key), ref);
                     }
                 }
