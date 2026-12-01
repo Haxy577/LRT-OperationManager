@@ -539,6 +539,7 @@ public class Utils {
             return null;
         type = type.trim().toUpperCase();
         boolean isUnsigned = type.contains("UNSIGNED");
+        boolean isPositive = type.contains("POSITIVE");
         boolean noFuture = type.contains("PAST");
         String error = "";
 
@@ -550,6 +551,11 @@ public class Utils {
             if (type.contains("INT")) {
                 error = "INT";
                 long val = Long.parseLong(input);
+
+                if (isPositive && val <= 0) {
+                    displayInputError("POSITIVE");
+                    return null;
+                }
 
                 if (type.contains("TINYINT")) {
                     if ((isUnsigned && val <= 255) || (!isUnsigned && val >= -128 && val <= 127)) return (int) val;
@@ -593,9 +599,12 @@ public class Utils {
                     displayInputError("PRECISION");
                     return null;
                 }
-                return new BigDecimal(input);
-            } else
-                return null;
+                double val = Double.parseDouble(input);
+                if (isPositive && val <= 0) {
+                    displayInputError("POSITIVE");
+                    return null;
+                } return val;
+            } else return null;
         } catch (Exception e) {
             displayInputError(error);
             return null;
@@ -615,6 +624,7 @@ public class Utils {
             case "DATETIME" -> "Please input a date and time in this format (YYYY-MM-DD HH:MM:SS)";
             case "IDENTIFIER" -> "Please input a different value, this already exists in the database";
             case "SIGNED" -> "Please input a positive number";
+            case "POSITIVE" -> "Please input a number greater than 0";
             case "NO_RECORD" -> "Please input an identifier for an existing record in the database";
             case "LENGTH" -> "Please input a shorter text";
             case "DELETE" -> "Cannot delete the record due to it being referenced in other table(s)";
