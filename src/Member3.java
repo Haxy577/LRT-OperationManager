@@ -27,29 +27,52 @@ import java.util.*;
  *
  * @author Patrick Ang Ngo Ching
  */
-public class Member3 implements Application{
+public class Member3 implements Application {
 
+    private Field selected;
+
+    public Member3() {
+        selected = null;
+    }
+    
     @Override
     public void menu() {
-        Boolean isRunning = true;
-        String[] options = {
-                "Create Train Call",
-                "Search Train Call",
-                "Record Departure",
-                "Edit Train Call",
-                "Delete Train Call",
-                "Generate Report 3",
-                "Exit"
-        };
-        while (isRunning) {
-            switch (Utils.displayMenu("Select Option: ", options)) {
-                case "Create Train Call" -> createTrainCall();
-                case "Search Train Call" -> searchTrainCall();
-                case "Record Departure" -> recordDeparture();
-                case "Edit Train Call" -> editTrainCall();
-                case "Delete Train Call" -> deleteTrainCall();
-                case "Generate Report 3" -> generateReport3();
-                default -> isRunning = false;
+        while (true) {
+            String callLabel = (selected != null) ? selected.getValue().toString() : "Train Call";
+            List<String> options = new ArrayList<>();
+            options.add("Create Train Call");
+            options.add("Search Train Call");
+            options.add("Record Departure" + (selected != null ? " for " + callLabel : ""));
+            options.add("Edit " + callLabel);
+            options.add("Delete " + callLabel);
+            if (selected != null) {
+                options.add("View " + callLabel + " Details");
+                options.add("Reset Selection");
+            }
+            options.add("Generate Report 3");
+            options.add("Exit");
+
+            String choice = Utils.displayMenu("Select Option: ", options.toArray(new String[0]));
+
+            if (choice.startsWith("Create")) {
+                createTrainCall();
+            } else if (choice.startsWith("Search")) {
+                searchTrainCall();
+            } else if (choice.startsWith("Record Departure")) {
+                recordDeparture();
+            } else if (choice.startsWith("Edit")) {
+                editTrainCall();
+            } else if (choice.startsWith("Delete")) {
+                deleteTrainCall();
+            } else if (choice.startsWith("View")) {
+                displaySelectedCall();
+            } else if (choice.equals("Reset Selection")) {
+                selected = null;
+            } else if (choice.startsWith("Generate Report 3")) {
+                generateReport3();
+            } else {
+                selected = null;
+                return;
             }
         }
     }
@@ -79,8 +102,11 @@ public class Member3 implements Application{
                     String platno = fields.get(1).getValue().toString();        // platno
                     Timestamp arrat = toTimestamp(fields.get(2).getValue());    // arrat
 
+                    c.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
                     c.setAutoCommit(false);
                     try {
+                        coordinateTrainAndPlatform(c, trainno, platno);
+                        
                         if (!areRegistersActiveForArrival(c, trainno, platno) || 
                             hasScheduleConflict(c, null, trainno, platno, arrat, null)) {
                             c.rollback();
@@ -115,6 +141,7 @@ public class Member3 implements Application{
                         Utils.displayDatabaseError(null, e);
                     } finally {
                         c.setAutoCommit(true);
+                        c.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
                     }
                 } else if (choice == totalFields + 2) {
                     return;
@@ -129,7 +156,7 @@ public class Member3 implements Application{
     }
 
     private void searchTrainCall() {
-        String sql = "SELECT ROW_NUMBER() OVER (ORDER BY tc.arrat DESC, tc.callno ASC) AS row_num, " +
+        String sql = "SELECT CAST(ROW_NUMBER() OVER (ORDER BY tc.arrat DESC, tc.callno ASC) AS CHAR(8)) AS row_num, " +
                      "tc.callno, tc.trainno, p.stncode, tc.platno, p.directn, tc.arrat, tc.depat, tc.status, " +
                      "LEFT(tc.remarks, 20) AS remarks, tc.revno " +
                      "FROM traincall tc JOIN platform p ON tc.platno = p.platno ";
@@ -182,20 +209,38 @@ public class Member3 implements Application{
                 Field pickedCall = new Field("callno", "Call Reference", "VARCHAR(16)");
                 Utils.retrieveRecordMenu(rs, pickedCall);
 
-                if (pickedCall.getValue() != null) {
-                    String detailSql = "SELECT tc.callno, tc.trainno, t.label AS train_label, t.traintyp, " +
-                                       "s.stncode, s.stnname, p.platno, p.platname, p.directn, " +
-                                       "p.capacity AS registered_capacity_ref, tc.arrat, tc.depat, tc.status, tc.remarks, tc.revno " +
-                                       "FROM traincall tc " +
-                                       "JOIN train t ON tc.trainno = t.trainno " +
-                                       "JOIN platform p ON tc.platno = p.platno " +
-                                       "JOIN station s ON p.stncode = s.stncode " +
-                                       "WHERE tc.callno = ?;";
-                    try (PreparedStatement detailPs = Utils.prepareStatement(c, detailSql, new Field[]{pickedCall});
-                         ResultSet detailRes = detailPs.executeQuery()) {
-                        Utils.displaySqlResult(detailRes);
-                    }
+                selected = (pickedCall.getValue() == null) ? null : pickedCall;
+                if (selected != null) {
+                    displaySelectedCall();
                 }
+            }
+        } catch (SQLException e) {
+            Utils.displayDatabaseError(null, e);
+        }
+    }
+
+    private void displaySelectedCall() {
+        if (selected == null) 
+            return;
+
+        String detailSql = "SELECT tc.callno, tc.trainno, LEFT(t.label, 25) AS train_label, t.traintyp, " +
+                           "s.stncode, LEFT(s.stnname, 15) AS stnname, p.platno, LEFT(p.platname, 25) AS platname, p.directn, " +
+                           "p.capacity AS registered_capacity_ref, tc.arrat, tc.depat, tc.status, LEFT(tc.remarks, 25) AS remarks, tc.revno " +
+                           "FROM traincall tc " +
+                           "JOIN train t ON tc.trainno = t.trainno " +
+                           "JOIN platform p ON tc.platno = p.platno " +
+                           "JOIN station s ON p.stncode = s.stncode " +
+                           "WHERE tc.callno = ?;";
+
+        try (Connection c = Utils.getSqlConnection()) {
+            if (!Utils.doesRecordExist(c, "traincall", selected)) {
+                Utils.displayDatabaseError("DELETE", null);
+                selected = null;
+                return;
+            }
+            try (PreparedStatement detailPs = Utils.prepareStatement(c, detailSql, new Field[]{selected});
+                 ResultSet detailRes = detailPs.executeQuery()) {
+                Utils.displaySqlResult(detailRes);
             }
         } catch (SQLException e) {
             Utils.displayDatabaseError(null, e);
@@ -209,14 +254,23 @@ public class Member3 implements Application{
             String sqlQuery1 = "SELECT * FROM traincall where callno = ?";
             Field identifierField = fields.get("Call Reference");
 
-            while (true) {
-                Utils.updateValue(identifierField);
-                if (identifierField.getValue() == null) {
-                    return;
-                } else if (Utils.doesRecordExist(c, "traincall", identifierField)) {
-                    break;
+            if (selected == null) {
+                while (true) {
+                    Utils.updateValue(identifierField);
+                    if (identifierField.getValue() == null) {
+                        return;
+                    } else if (Utils.doesRecordExist(c, "traincall", identifierField)) {
+                        break;
+                    }
+                    Utils.displayInputError("NO_RECORD");
                 }
-                Utils.displayInputError("NO_RECORD");
+            } else {
+                identifierField.setValue(selected.getValue());
+                if (!Utils.doesRecordExist(c, "traincall", identifierField)) {
+                    Utils.displayDatabaseError("DELETE", null);
+                    selected = null;
+                    return;
+                }
             }
 
             Map<String, Object> origAttributes = Utils.loadValues(c, sqlQuery1, identifierField, fields);
@@ -258,8 +312,11 @@ public class Member3 implements Application{
                     Timestamp arrat = toTimestamp(fields.get("Arrival Time").getValue());
                     Timestamp depat = toTimestamp(depatField.getValue());
 
+                    c.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
                     c.setAutoCommit(false);
                     try { 
+                        coordinateTrainAndPlatform(c, trainno, platno);
+                        
                         if (hasScheduleConflict(c, callno, trainno, platno, arrat, depat)) {
                             c.rollback();
                             continue;
@@ -275,12 +332,15 @@ public class Member3 implements Application{
                             return;
                         } else {
                             c.rollback();
+                            Utils.displayDatabaseError("REVISION", null);
+                            return;
                         }
                     } catch (SQLException e) {
                         c.rollback();
                         Utils.displayDatabaseError(null, e);
                     } finally {
                         c.setAutoCommit(true);
+                        c.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
                     }
                 } else if (choice == 3) { // return
                     return;
@@ -298,14 +358,23 @@ public class Member3 implements Application{
             String sqlQuery1 = "SELECT * FROM traincall where callno = ?";
             Field identifierField = fields.get("Call Reference");
 
-            while (true) {
-                Utils.updateValue(identifierField);
-                if (identifierField.getValue() == null) {
-                    return;
-                } if (Utils.doesRecordExist(c, "traincall", identifierField)) {
-                    break;
+            if (selected == null) {
+                while (true) {
+                    Utils.updateValue(identifierField);
+                    if (identifierField.getValue() == null) {
+                        return;
+                    } else if (Utils.doesRecordExist(c, "traincall", identifierField)) {
+                        break;
+                    }
+                    Utils.displayInputError("NO_RECORD");
                 }
-                Utils.displayInputError("NO_RECORD");
+            } else {
+                identifierField.setValue(selected.getValue());
+                if (!Utils.doesRecordExist(c, "traincall", identifierField)) {
+                    Utils.displayDatabaseError("DELETE", null);
+                    selected = null;
+                    return;
+                }
             }
 
             Map<String, Object> origAttributes = Utils.loadValues(c, sqlQuery1, identifierField, fields);
@@ -362,8 +431,11 @@ public class Member3 implements Application{
                     Timestamp arrat = toTimestamp(arratField.getValue());
                     Timestamp depat = toTimestamp(depatField.getValue());
 
+                    c.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
                     c.setAutoCommit(false);
                     try {
+                        coordinateTrainAndPlatform(c, trainno, platno);
+                        
                         if (hasScheduleConflict(c, callno, trainno, platno, arrat, depat)) {
                             c.rollback();
                             continue;
@@ -378,12 +450,15 @@ public class Member3 implements Application{
                             return;
                         } else {
                             c.rollback();
+                            Utils.displayDatabaseError("REVISION", null);
+                            return;
                         }
                     } catch (SQLException e) {
                         c.rollback();
                         Utils.displayDatabaseError(null, e);
                     } finally {
                         c.setAutoCommit(true);
+                        c.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
                     }
                 } else if (choice == totalFields + 2) { // return
                     return;
@@ -404,14 +479,23 @@ public class Member3 implements Application{
             String sqlQuery1 = "SELECT * FROM traincall where callno = ?";
             Field identifierField = fields.get("Call Reference");
 
-            while (true) {
-                Utils.updateValue(identifierField);
-                if (identifierField.getValue() == null) {
-                    return;
-                } else if (Utils.doesRecordExist(c, "traincall", identifierField)) {
-                    break;
+            if (selected == null) {
+                while (true) {
+                    Utils.updateValue(identifierField);
+                    if (identifierField.getValue() == null) {
+                        return;
+                    } else if (Utils.doesRecordExist(c, "traincall", identifierField)) {
+                        break;
+                    }
+                    Utils.displayInputError("NO_RECORD");
                 }
-                Utils.displayInputError("NO_RECORD");
+            } else {
+                identifierField.setValue(selected.getValue());
+                if (!Utils.doesRecordExist(c, "traincall", identifierField)) {
+                    Utils.displayDatabaseError("DELETE", null);
+                    selected = null;
+                    return;
+                }
             }
 
             Map<String, Object> origAttributes = Utils.loadValues(c, sqlQuery1, identifierField, fields);
@@ -429,13 +513,31 @@ public class Member3 implements Application{
                     + " | Arrived: " + fields.get("Arrival Time").getValue());
 
             String[] choices = {"Yes", "No"};
-            String confirm = Utils.displayMenu("Are you sure you want to delete this record?", choices);
+            String confirm = Utils.displayMenu("Confirm deletion ONLY if this unfinished call is an erroneous record and NOT a valid arrival. Delete record?", choices);
             if (confirm.equalsIgnoreCase("No")) {
                 return;
             }
 
-            if (Utils.safeDeleteRecord(c, "traincall", null, identifierField)) {
-                Utils.displaySuccess("Train Call successfully deleted!");
+            Field revnoField = fields.get("Revision");
+            String deleteSql = "DELETE FROM traincall WHERE callno = ? AND revno = ? AND status = 'Arrived' AND depat IS NULL;";
+
+            c.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+            c.setAutoCommit(false);
+            try {
+                if (Utils.modifyTable(c, deleteSql, List.of(identifierField, revnoField))) {
+                    c.commit();
+                    selected = null;
+                    Utils.displaySuccess("Train Call successfully deleted!");
+                } else {
+                    c.rollback();
+                    Utils.displayDatabaseError("REVISION", null);
+                }
+            } catch (SQLException e) {
+                c.rollback();
+                Utils.displayDatabaseError(null, e);
+            } finally {
+                c.setAutoCommit(true);
+                c.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
             }
         } catch (SQLException e) {
             Utils.displayDatabaseError(null, e);
@@ -445,8 +547,17 @@ public class Member3 implements Application{
     private void generateReport3() {
         Filter startFilter = new Filter("tc.arrat", "Start Arrival Date", "DATE", ">=", false, true);
         Filter endFilter = new Filter("tc.arrat", "End Arrival Date", "DATE", "<", false, true);
-        Filter stnFilter = new Filter("s.stncode", "Station Code", "VARCHAR(8)", "=", false);
-        Filter platFilter = new Filter("p.platno", "Platform Reference", "VARCHAR(12)", "=", false);
+        Filter stnFilter = new Filter("s.stncode", "Station Code", "VARCHAR(8)",
+            "SELECT ROW_NUMBER() OVER (ORDER BY s.stncode ASC) AS row_num, " +
+            "s.stncode, LEFT(s.stnname, 15) AS stnname, LEFT(b.brgyname, 20) AS brgyname, LEFT(s.address, 55) AS address, IF(s.active = 1, 'Active', 'Inactive') AS status " +
+            "FROM station s JOIN refbarangay b ON s.brgycode = b.brgycode " +
+            "ORDER BY s.stncode ASC", "=", false);
+        Filter platFilter = new Filter("p.platno", "Platform Reference", "VARCHAR(12)",
+            "SELECT ROW_NUMBER() OVER (ORDER BY p.stncode ASC, p.directn ASC, p.platno ASC) AS row_num, " +
+            "p.platno, s.stncode, LEFT(s.stnname, 15) AS stnname, LEFT(p.platname, 32) AS platname, p.directn, p.capacity, " +
+            "IF(p.active = 1, 'Active', 'Inactive') AS status " +
+            "FROM platform p JOIN station s ON p.stncode = s.stncode " +
+            "ORDER BY p.stncode ASC, p.directn ASC, p.platno ASC", "=", false);
         Filter dirFilter = new Filter("p.directn", "Direction", "VARCHAR(15)", new String[]{"Northbound", "Southbound"}, "=", false);
         Filter statusFilter = new Filter("tc.status", "State / Status", "VARCHAR(15)", new String[]{"Arrived", "Departed"}, "=", false);
         Filter minCountFilter = new Filter("COUNT(tc.callno)", "Minimum Call Count", "INT UNSIGNED", ">=", true);
@@ -482,11 +593,11 @@ public class Member3 implements Application{
             for (Filter f : optional) {
                 if (!f.isHaving()) Utils.appendClause(query, "WHERE", f);
             }
-            query.append("GROUP BY s.stncode, s.stnname, p.platno, p.platname, p.directn, p.capacity, tc.status ");
+            query.append(" GROUP BY s.stncode, s.stnname, p.platno, p.platname, p.directn, p.capacity, tc.status ");
             if (minCountFilter.getValue() != null) {
                 Utils.appendClause(query, "HAVING", minCountFilter);
             }
-            query.append("ORDER BY COUNT(tc.callno) DESC, s.stncode ASC, p.platno ASC, tc.status ASC;");
+            query.append(" ORDER BY COUNT(tc.callno) DESC, s.stncode ASC, p.platno ASC, tc.status ASC;");
 
             System.out.println("\nREPORT 3: Train Calls by Platform and Current State by Member 3 - Patrick Ang Ngo Ching");
             System.out.println("Dates (inclusive): " + startDate + " to " + endDate + " | Date Basis: Actual Arrival Timestamp");
@@ -533,16 +644,6 @@ public class Member3 implements Application{
     
     private void handleTrainCallInput(Connection c, Field field) {
         switch (field.getName()) {
-            // case "callno" -> {
-            //     while (true) {
-            //         Utils.updateValue(field);
-            //         if (field.getValue() == null) 
-            //             return;
-            //         if (!Utils.doesRecordExist(c, "traincall", field)) 
-            //             break;
-            //         Utils.displayInputError("IDENTIFIER");
-            //     }
-            // }
             case "trainno" -> {
                 String sql = "SELECT ROW_NUMBER() OVER (ORDER BY trainno ASC) AS row_num, " +
                              "trainno, LEFT(label, 35) AS label, traintyp, IF(active = 1, 'Active', 'Inactive') AS eligibility " +
@@ -578,6 +679,18 @@ public class Member3 implements Application{
                 }
             }
             default -> Utils.updateValue(field);
+        }
+    }
+
+    private void coordinateTrainAndPlatform(Connection c, String trainno, String platno) throws SQLException {
+        // always lock train first, then platform, so concurrent operators wait in line
+        try (PreparedStatement psTrain = c.prepareStatement("UPDATE train SET revno = revno WHERE trainno = ?;")) {
+            psTrain.setString(1, trainno);
+            psTrain.executeUpdate();
+        }
+        try (PreparedStatement psPlat = c.prepareStatement("UPDATE platform SET revno = revno WHERE platno = ?;")) {
+            psPlat.setString(1, platno);
+            psPlat.executeUpdate();
         }
     }
 
