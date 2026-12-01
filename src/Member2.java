@@ -28,9 +28,8 @@ import java.util.*;
  */
 public class Member2 implements Application {
 
-    private Field selected;
+    private Field selected = null;
 
-    public Member2() {selected = null;}
 
     @Override
     public void menu() {
@@ -190,6 +189,7 @@ public class Member2 implements Application {
         fields.put("Train Reference", new Field("trainno", "Train Reference", "VARCHAR(12)"));
 
         try (Connection c = Utils.getSqlConnection()) {
+            if (c == null) return;
             // get the record to be updated
             Field ref = fields.get("Train Reference");
             if (selected == null) {
@@ -287,21 +287,25 @@ public class Member2 implements Application {
             if (main && "Passenger".equalsIgnoreCase(type)) {
                 List<Field> subValues = List.of(fields.get("Number of Cars"), fields.get("Passenger Capacity"), fields.get("Revision"), ref);
                 if (hasTypeChange) {
-                    del = Utils.safeDeleteRecord(c, "servicetrain", new String[]{"traincall", "servicetask"}, ref);
-                    String insert = "INSERT INTO passengertrain(cars, paxcap, revno, trainno) VALUES (?, ?, ?, ?);";
-                    Utils.modifyTable(c, insert, subValues);
+                    if (Utils.safeDeleteRecord(c, "servicetrain", new String[]{"traincall", "servicetask"}, ref)) {
+                        String insert = "INSERT INTO passengertrain(cars, paxcap, revno, trainno) VALUES (?, ?, ?, ?);";
+                        Utils.modifyTable(c, insert, subValues);
+                    }
+                } else {
+                    String subUpdate = "UPDATE passengertrain SET cars = ?, paxcap = ?, revno = revno + 1 WHERE revno = ? AND trainno = ?;";
+                    sub = Utils.modifyTable(c, subUpdate, subValues);
                 }
-                String subUpdate = "UPDATE passengertrain SET cars = ?, paxcap = ?, revno = revno + 1 WHERE revno = ? AND trainno = ?;";
-                if (del) sub = Utils.modifyTable(c, subUpdate, subValues);
             } else if (main && "Service".equalsIgnoreCase(type)) {
                 List<Field> subValues = List.of(fields.get("Duty Type"), fields.get("Load Capacity"), fields.get("Revision"), fields.get("Train Reference"));
                 if (hasTypeChange) {
-                    del = Utils.safeDeleteRecord(c, "passengertrain", new String[]{"traincall"}, ref);
-                    String insert = "INSERT INTO servicetrain(dutytype, loadton, revno, trainno) VALUES (?, ?, ?, ?);";
-                    Utils.modifyTable(c, insert, subValues);
+                    if (Utils.safeDeleteRecord(c, "passengertrain", new String[]{"traincall"}, ref)) {
+                        String insert = "INSERT INTO servicetrain(dutytype, loadton, revno, trainno) VALUES (?, ?, ?, ?);";
+                        Utils.modifyTable(c, insert, subValues);
+                    }
+                } else {
+                    String subUpdate = "UPDATE servicetrain SET dutytype = ?, loadton = ?, revno = revno + 1 WHERE revno = ? AND trainno = ?;";
+                    sub = Utils.modifyTable(c, subUpdate, subValues);
                 }
-                String subUpdate = "UPDATE servicetrain SET dutytype = ?, loadton = ?, revno = revno + 1 WHERE revno = ? AND trainno = ?;";
-                if (del) sub = Utils.modifyTable(c, subUpdate, subValues);
             }
 
             if (main && sub) {
@@ -360,6 +364,7 @@ public class Member2 implements Application {
                         if (!Utils.checkAllFields(new ArrayList<>(fields.values()))) continue;
                         String update = "UPDATE servicetask SET taskdate = ?, tasktype = ?, hours = ?, details = ?, revno = revno + 1 WHERE revno = ? AND taskno = ?;";
                         try {
+                            if (c == null) return;
                             c.setAutoCommit(false);
 
                             boolean res = Utils.modifyTable(c, update, new ArrayList<>(fields.values()));
@@ -395,6 +400,7 @@ public class Member2 implements Application {
         Field ref = new Field("trainno", "Train Reference", "VARCHAR(12)");
 
         try (Connection c = Utils.getSqlConnection()) {
+            if (c == null) return;
             c.setAutoCommit(false);
             while (true) {
                 if (selected == null) {
@@ -466,6 +472,7 @@ public class Member2 implements Application {
                 "FROM servicetask s JOIN servicetrain t ON s.trainno = t.trainno WHERE s.taskno = ?;";
 
         try (Connection c = Utils.getSqlConnection()) {
+            if (c == null) return;
             c.setAutoCommit(false);
             while (true) {
                 if (selected == null) {
@@ -475,6 +482,7 @@ public class Member2 implements Application {
                 } else field.setValue(selected.getValue());
                 if (Utils.doesRecordExist(c, "servicetask", field)) break;
                 Utils.displayInputError("NO_RECORD");
+                selected = null;
             }
             while (true) {
                 // show the task to be deleted
@@ -484,7 +492,7 @@ public class Member2 implements Application {
 
                 // confirm if the user wants to delete the record
                 String[] choices = {"Yes", "No"};
-                String confirm = Utils.displayMenu("Are you sure you want to delete this record?", choices);
+                String confirm = Utils.displayMenu("Are you sure you want to delete this erroneous record?", choices);
                 if (confirm.equalsIgnoreCase("No")) return;
 
                 if (Utils.safeDeleteRecord(c, "servicetask", null, field)) {
@@ -515,6 +523,7 @@ public class Member2 implements Application {
         fields.put("Load Capacity", new Field("loadton", "Load Capacity", "DECIMAL(8,2) UNSIGNED"));
 
         try (Connection c = Utils.getSqlConnection()) {
+            if (c == null) return;
             while (true) {
                 List<Field> active = new ArrayList<>();
                 active.add(fields.get("Train Label"));
@@ -633,7 +642,7 @@ public class Member2 implements Application {
                 sub = Utils.modifyTable(c, sqlService, inserts);
             }
 
-            if (main && sub) {
+            if (sub) {
                 c.commit();
                 Utils.displaySuccess(String.format("%s has been successfully created!", Field.searchByName("trainno", fields).getValue()));
                 return true;
@@ -665,6 +674,7 @@ public class Member2 implements Application {
             String choice = Utils.displayMenu(prompt, menu.toArray(new String[0]));
 
             try (Connection c = Utils.getSqlConnection()) {
+                if (c == null) return;
                 switch (choice) {
                     case "Return" -> {return;}
                     case "Reset" -> {for (Field f : fields.values()) f.setValue(null);}
