@@ -184,6 +184,7 @@ public class Member2 implements Application {
                     if (ref.getValue() == null) return;
                     if (Utils.doesRecordExist(c, "train", ref)) break;
                     Utils.displayInputError("NO_RECORD");
+                    selected = null;
                 }
             } else ref.setValue(selected.getValue());
 
@@ -192,6 +193,11 @@ public class Member2 implements Application {
                     "FROM train t LEFT JOIN passengertrain p ON t.trainno = p.trainno LEFT JOIN servicetrain s ON t.trainno = s.trainno " +
                     "WHERE t.trainno = ? ";
             Map<String, Object> originalValues = Utils.loadValues(c, selectSql, ref, fields);
+            if (originalValues.isEmpty()) {
+                Utils.displayDatabaseError("DELETE", null);
+                selected = null;
+                return;
+            }
 
             while (true) {
                 List<Field> active = new ArrayList<>();
@@ -322,6 +328,11 @@ public class Member2 implements Application {
             // Retrieve and store the original values
             final String selectSql = "SELECT taskdate, tasktype, hours, details, revno, taskno FROM servicetask WHERE taskno = ?;";
             Map<String, Object> originalValues = Utils.loadValues(c, selectSql, ref, fields);
+            if (originalValues.isEmpty()) {
+                Utils.displayDatabaseError("DELETE", null);
+                selected = null;
+                return;
+            }
 
             while (true) {
                 List<String> menu = Utils.createModifiableMenu(new ArrayList<>(fields.values()).subList(0, fieldNum));
@@ -379,6 +390,7 @@ public class Member2 implements Application {
                 } else ref.setValue(selected.getValue());
                 if (Utils.doesRecordExist(c, "train", ref)) break;
                 Utils.displayInputError("NO_RECORD");
+                selected = null;
             }
             while (true) {
                 // show the record to be deleted

@@ -176,8 +176,7 @@ public class Utils {
             int width = fields.get(f);
             int len = val.length();
             if (len > width) val = val.substring(0, width - 3) + "..."; // truncate string if longer that reserved width
-            len = val.length();
-            row.append(val).append(" ".repeat(width - len)).append("|");
+            row.append(val).append(" ".repeat(width - val.length())).append("|");
         } System.out.println(row);
     }
 

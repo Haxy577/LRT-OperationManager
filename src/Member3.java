@@ -434,7 +434,7 @@ public class Member3 implements Application{
         Filter platFilter = new Filter("p.platno", "Platform Reference", "VARCHAR(12)", "=", false);
         Filter dirFilter = new Filter("p.directn", "Direction", "VARCHAR(15)", new String[]{"Northbound", "Southbound"}, "=", false);
         Filter statusFilter = new Filter("tc.status", "State / Status", "VARCHAR(15)", new String[]{"Arrived", "Departed"}, "=", false);
-        Filter minCountFilter = new Filter("callcount", "Minimum Call Count", "INT UNSIGNED", ">=", true);
+        Filter minCountFilter = new Filter("COUNT(tc.callno)", "Minimum Call Count", "INT UNSIGNED", ">=", true);
 
         List<Filter> mandatory = List.of(startFilter, endFilter);
         List<Filter> optional = List.of(stnFilter, platFilter, dirFilter, statusFilter, minCountFilter);
@@ -455,7 +455,7 @@ public class Member3 implements Application{
             endFilter.setValue(java.sql.Date.valueOf(endDate.toLocalDate().plusDays(1)));
 
             StringBuilder query = new StringBuilder(
-                "SELECT s.stncode, LEFT(s.stnname, 12) AS stnname, p.platno, LEFT(p.platname, 32) AS platname, p.directn, p.capacity, tc.status, " +
+                "SELECT s.stncode, LEFT(s.stnname, 15) AS stnname, p.platno, LEFT(p.platname, 32) AS platname, p.directn, p.capacity, tc.status, " +
                 "CAST(COUNT(tc.callno) AS CHAR(9)) AS callcount, CAST(COUNT(DISTINCT tc.trainno) AS CHAR(10)) AS traincount, " +
                 "MIN(tc.arrat) AS earliestarrival, MAX(tc.depat) AS latestdeparture " +
                 "FROM traincall tc " +
@@ -471,7 +471,7 @@ public class Member3 implements Application{
             if (minCountFilter.getValue() != null) {
                 Utils.appendClause(query, "HAVING", minCountFilter);
             }
-            query.append("ORDER BY callcount DESC, s.stncode ASC, p.platno ASC, tc.status ASC;");
+            query.append("ORDER BY COUNT(tc.callno) DESC, s.stncode ASC, p.platno ASC, tc.status ASC;");
 
             System.out.println("\nREPORT 3: Train Calls by Platform and Current State by Member 3 - Patrick Ang Ngo Ching");
             System.out.println("Dates (inclusive): " + startDate + " to " + endDate + " | Date Basis: Actual Arrival Timestamp");
