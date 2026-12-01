@@ -121,8 +121,9 @@ public class Member2 implements Application {
             ResultSet res  = Utils.sqlSearch(c, sql, groupBy, tail, mandatory, optional);
             if (res != null) {
                 System.out.println("Report 2: Train Visit Participation by Member 2 - Richmond Salvador");
+                System.out.printf("Period: %s to %s (both dates are inclusive)\n", mandatory.get(0).getValue(), mandatory.get(1).getValue());
+                System.out.println("Date basis: arrival time of each call");
                 System.out.println("Filters:");
-                for (Filter f : mandatory) System.out.println(f.toString());
                 for (Filter f : optional) if (f.getValue() != null) System.out.println(f);
                 Utils.displaySqlResult("Train Visit Participation", res);
             }
