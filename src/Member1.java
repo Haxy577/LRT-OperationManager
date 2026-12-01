@@ -393,7 +393,7 @@ public class Member1 implements Application {
                 filters = List.of(
                         new Filter("p.platno", "Platform Reference", "VARCHAR(12)", "LIKE", false),
                         new Filter("p.platname", "Platform Name", "VARCHAR(50)", "LIKE", false),
-                        new Filter("p.directn", "Direction", "VARCHAR(10)", new String[]{"Northbound", "Southbound"}, "=", false),
+                        new Filter("p.directn", "Direction", "VARCHAR(10)", new String[]{"Northbound", "Southbound"}, "LIKE", false),
                         new Filter("p.active", "Platform Activation Status", "TINYINT", new String[]{"1", "0"}, "=", false),
                         stnCode
                 );  
@@ -497,16 +497,30 @@ public class Member1 implements Application {
                 }
             }
             case "stncode" -> {
-                while (true) {
-                    Utils.updateValue(field);
-                    if (field.getValue() == null) return;
-                    if (!Utils.doesRecordExist(c, "station", field)) {
-                        Utils.displayInputError("NO_RECORD");
-                        continue;
-                    }
-                    if (Utils.doesSouthAndNorthExist(c, field) != 1) break;
-                    else Utils.displayError("Both Southbound and Northbound platforms already exist for this station");
-                }
+                String sql = "SELECT ROW_NUMBER() OVER (ORDER BY s.stncode ASC) AS row_num, " +
+                             "s.stncode AS Station_Code, s.stnname AS Station_Name, " +
+                             "IF(s.active = 1, 'Active', 'Inactive') AS Active, " +
+
+                             "(SELECT IF(EXISTS(SELECT 1 FROM `platform` p " +
+                             "WHERE p.stncode = s.stncode AND p.directn = 'Northbound'), " +
+                             "'Existing', 'Not Existing')) AS NB_Platform, " +
+
+                             "(SELECT IF(EXISTS(SELECT 1 FROM `platform` p " +
+                             "WHERE p.stncode = s.stncode AND p.directn = 'Southbound'), " +
+                             "'Existing', 'Not Existing')) AS SB_Platform " +
+
+                             "FROM station s " +
+
+                             "WHERE NOT EXISTS (" +
+                                "SELECT 1 FROM `platform` p " +
+                                "WHERE p.stncode = s.stncode AND p.directn = 'Northbound') " +
+                             "OR NOT EXISTS (" +
+                                "SELECT 1 FROM `platform` p " +
+                                "WHERE p.stncode = s.stncode AND p.directn = 'Southbound');";
+
+                try (ResultSet res = c.prepareStatement(sql).executeQuery()) {
+                    Utils.retrieveRecordMenu(res, field);
+                } catch (Exception e) {Utils.displayDatabaseError(null, e);}
             }
             case "platname" -> {
                 while (true) {
@@ -767,9 +781,9 @@ public class Member1 implements Application {
         String tail = "ORDER BY s.stnname ASC, s.stncode ASC;";
 
         List<Filter> filters = List.of(
-            new Filter("s.stncode", "Station Code", "VARCHAR(8)", "=", false),
+            new Filter("s.stncode", "Station Code", "VARCHAR(8)", "LIKE", false),
             new Filter("s.stnname", "Station Name", "VARCHAR(100)", "LIKE", false),
-            new Filter("s.brgycode", "Barangay Code", "VARCHAR(8)", "=", false),
+            new Filter("s.brgycode", "Barangay Code", "VARCHAR(8)", "LIKE", false),
             new Filter("s.address", "Address", "VARCHAR(180)", "LIKE", false),
             new Filter("s.active", "Active", "TINYINT", new String[]{"1", "0"}, "=", false)
         );
