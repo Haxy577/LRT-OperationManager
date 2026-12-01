@@ -149,6 +149,7 @@ public class Member2 implements Application {
             Field identifier = new Field("t.trainno", "Train Reference", "VARCHAR(12)");
             Utils.retrieveRecordMenu(res, identifier);
             selected = identifier.getValue() == null ? null : identifier;
+            if (selected != null) displaySelected();
         } catch (SQLException e) {Utils.displayDatabaseError(null, e);}
     }
 
